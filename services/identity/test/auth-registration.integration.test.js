@@ -15,9 +15,19 @@ describe('Identity registration persistence and API', () => {
   beforeAll(() => {
     pool = getTestPool();
     repository = new PostgresUserRepository(pool);
-    passwordHasher = { hash: jest.fn().mockResolvedValue('argon2id$test$hashed-value') };
+    passwordHasher = {
+      hash: jest.fn().mockResolvedValue('argon2id$test$hashed-value'),
+      verify: jest.fn(async (password, passwordHash) => (
+        password === 'Pass1234' && passwordHash === 'argon2id$test$hashed-value'
+      )),
+    };
     const container = buildContainer({
-      config: {},
+      config: {
+        jwtSecret: 'identity-test-secret-not-for-production',
+        jwtIssuer: 'identity.test',
+        jwtAudience: 'event-ticket.test',
+        jwtExpiresIn: '30m',
+      },
       logger: undefined,
       pool,
       clock: { now: () => new Date('2026-06-01T12:00:00.000Z') },
@@ -28,6 +38,7 @@ describe('Identity registration persistence and API', () => {
 
   beforeEach(async () => {
     passwordHasher.hash.mockClear();
+    passwordHasher.verify.mockClear();
     await resetDb(pool);
   });
 
@@ -128,6 +139,57 @@ describe('Identity registration persistence and API', () => {
     const response = await request(app)
       .post('/api/auth/register')
       .send({ name: ' ', email: 'invalid', password: 'short' });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+
+  it('logs in and returns a JWT with the public user fields', async () => {
+    await request(app).post('/api/auth/register').send({
+      name: 'Asha Rao', email: 'asha@example.com', password: 'Pass1234',
+    }).expect(201);
+
+    const response = await request(app).post('/api/auth/login').send({
+      email: ' ASHA@EXAMPLE.COM ', password: 'Pass1234',
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      accessToken: expect.any(String),
+      tokenType: 'Bearer',
+      expiresIn: '30m',
+      user: {
+        id: expect.any(String),
+        name: 'Asha Rao',
+        email: 'asha@example.com',
+        role: 'customer',
+        mustChangePassword: false,
+      },
+    });
+    expect(response.body.user).not.toHaveProperty('passwordHash');
+  });
+
+  it('returns the same invalid-credentials response for unknown email and wrong password', async () => {
+    const unknownEmailResponse = await request(app).post('/api/auth/login').send({
+      email: 'nobody@example.com', password: 'Pass1234',
+    });
+    await request(app).post('/api/auth/register').send({
+      name: 'Asha Rao', email: 'asha@example.com', password: 'Pass1234',
+    }).expect(201);
+    const wrongPasswordResponse = await request(app).post('/api/auth/login').send({
+      email: 'asha@example.com', password: 'WrongPass1',
+    });
+
+    expect(unknownEmailResponse.status).toBe(401);
+    expect(wrongPasswordResponse.status).toBe(401);
+    expect(unknownEmailResponse.body).toMatchObject({ code: 'INVALID_CREDENTIALS' });
+    expect(wrongPasswordResponse.body).toMatchObject({ code: 'INVALID_CREDENTIALS' });
+    expect(unknownEmailResponse.body.message).toBe(wrongPasswordResponse.body.message);
+    expect(passwordHasher.verify).toHaveBeenCalledWith('Pass1234', expect.stringMatching(/^\$argon2id\$/));
+  });
+
+  it('validates login request bodies', async () => {
+    const response = await request(app).post('/api/auth/login').send({ email: 'invalid' });
 
     expect(response.status).toBe(400);
     expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });

@@ -17,6 +17,7 @@
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
     "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.3",
     "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1",
     "pino": "^9.6.0",

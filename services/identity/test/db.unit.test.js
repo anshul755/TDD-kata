@@ -57,11 +57,17 @@ describe('withTransaction', () => {
 describe('buildContainer', () => {
   it('wires the Identity registration use case and auth router', () => {
     const dependencies = {
-      config: { port: 4101 },
+      config: {
+        port: 4101,
+        jwtSecret: 'identity-test-secret-not-for-production',
+        jwtIssuer: 'identity.test',
+        jwtAudience: 'event-ticket.test',
+        jwtExpiresIn: '30m',
+      },
       logger: { info: jest.fn() },
       pool: { query: jest.fn().mockResolvedValue({ rows: [{ '?column?': 1 }] }) },
       clock: { now: jest.fn(() => new Date('2026-01-01T00:00:00.000Z')) },
-      passwordHasher: { hash: jest.fn() },
+      passwordHasher: { hash: jest.fn(), verify: jest.fn() },
     };
 
     const container = buildContainer(dependencies);
@@ -72,13 +78,25 @@ describe('buildContainer', () => {
     expect(container.clock).toBe(dependencies.clock);
     expect(container.repositories.users).toBeDefined();
     expect(container.useCases.registerUser).toBeDefined();
+    expect(container.useCases.login).toBeDefined();
+    expect(container.tokenService).toBeDefined();
     expect(container.routers.auth).toBeDefined();
     expect(container.readinessChecks).toHaveLength(1);
   });
 
   it('wires a readiness check to the Identity-owned pool', async () => {
     const pool = { query: jest.fn().mockResolvedValue({ rows: [] }) };
-    const container = buildContainer({ config: {}, logger: {}, pool, clock: {} });
+    const container = buildContainer({
+      config: {
+        jwtSecret: 'identity-test-secret-not-for-production',
+        jwtIssuer: 'identity.test',
+        jwtAudience: 'event-ticket.test',
+        jwtExpiresIn: '30m',
+      },
+      logger: {},
+      pool,
+      clock: { now: () => new Date('2026-01-01T00:00:00.000Z') },
+    });
 
     await container.readinessChecks[0].check();
 

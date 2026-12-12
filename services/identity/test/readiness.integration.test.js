@@ -6,7 +6,12 @@ const { closeTestPool, getTestPool } = require('./helpers/db');
 
 function createTestApp(pool) {
   return createApp(buildContainer({
-    config: {},
+    config: {
+      jwtSecret: 'identity-test-secret-not-for-production',
+      jwtIssuer: 'identity.test',
+      jwtAudience: 'event-ticket.test',
+      jwtExpiresIn: '30m',
+    },
     logger: undefined,
     pool,
     clock: { now: () => new Date('2026-06-01T12:00:00.000Z') },
