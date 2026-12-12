@@ -1,9 +1,10 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from '../components/Layout.jsx';
 import { ChangePasswordPage } from '../features/auth/pages/ChangePasswordPage.jsx';
+import { EventsPage } from '../features/events/EventsPage.jsx';
 import { LoginPage } from '../features/auth/pages/LoginPage.jsx';
 import { RegisterPage } from '../features/auth/pages/RegisterPage.jsx';
-import { Admin, Events, Home, MyBookings, NotFound } from '../pages/Pages.jsx';
+import { Admin, Home, MyBookings, NotFound } from '../pages/Pages.jsx';
 import { ProtectedRoute } from './ProtectedRoute.jsx';
 
 export function AppRoutes() {
@@ -13,7 +14,7 @@ export function AppRoutes() {
         <Route index element={<Home />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
-        <Route path="events" element={<ProtectedRoute><Events /></ProtectedRoute>} />
+        <Route path="events" element={<ProtectedRoute><EventsPage /></ProtectedRoute>} />
         <Route path="bookings" element={<ProtectedRoute><MyBookings /></ProtectedRoute>} />
         <Route path="change-password" element={<ProtectedRoute><ChangePasswordPage /></ProtectedRoute>} />
         <Route path="admin" element={<ProtectedRoute adminOnly><Admin /></ProtectedRoute>} />
