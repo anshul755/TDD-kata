@@ -118,3 +118,44 @@ describe('API Gateway add-seats route', () => {
     }));
   });
 });
+
+describe('API Gateway booking route', () => {
+  it('forwards auth, idempotency key, request id, and replays downstream response headers', async () => {
+    const booking = { id: 'booking-1', status: 'confirmed', tickets: 2 };
+    const fetchImpl = jest.fn().mockResolvedValue(new Response(JSON.stringify(booking), {
+      status: 201,
+      headers: { 'content-type': 'application/json', 'idempotent-replayed': 'true' },
+    }));
+    const app = createApp({
+      config: { corsOrigins: [] },
+      logger: pino({ level: 'silent' }),
+      routers: [{
+        path: '/api/events',
+        router: createEventCatalogRouter({
+          baseUrl: 'http://catalog:4102',
+          bookingBaseUrl: 'http://booking:4104',
+          fetchImpl,
+        }),
+      }],
+    });
+
+    const response = await request(app).post('/api/events/event-1/book')
+      .set('Authorization', 'Bearer customer-token')
+      .set('Idempotency-Key', 'booking-key-01')
+      .set('X-Request-Id', 'request-1')
+      .send({ tickets: 2 });
+
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual(booking);
+    expect(response.headers['idempotent-replayed']).toBe('true');
+    expect(fetchImpl).toHaveBeenCalledWith('http://booking:4104/api/events/event-1/book', expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({
+        Authorization: 'Bearer customer-token',
+        'Idempotency-Key': 'booking-key-01',
+        'X-Request-Id': 'request-1',
+      }),
+      body: JSON.stringify({ tickets: 2 }),
+    }));
+  });
+});
