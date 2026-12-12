@@ -16,10 +16,13 @@ describe('Identity registration persistence and API', () => {
     pool = getTestPool();
     repository = new PostgresUserRepository(pool);
     passwordHasher = {
-      hash: jest.fn().mockResolvedValue('argon2id$test$hashed-value'),
-      verify: jest.fn(async (password, passwordHash) => (
-        password === 'Pass1234' && passwordHash === 'argon2id$test$hashed-value'
+      hash: jest.fn(async (password) => (
+        password === 'Pass1234' ? 'argon2id$test$original' : 'argon2id$test$replacement'
       )),
+      verify: jest.fn(async (password, passwordHash) => ({
+        Pass1234: 'argon2id$test$original',
+        NewPass1234: 'argon2id$test$replacement',
+      })[password] === passwordHash),
     };
     const container = buildContainer({
       config: {
@@ -193,5 +196,75 @@ describe('Identity registration persistence and API', () => {
 
     expect(response.status).toBe(400);
     expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+
+  async function registerAndLogin() {
+    await request(app).post('/api/auth/register').send({
+      name: 'Asha Rao', email: 'asha@example.com', password: 'Pass1234',
+    }).expect(201);
+    const login = await request(app).post('/api/auth/login').send({
+      email: 'asha@example.com', password: 'Pass1234',
+    }).expect(200);
+    return login.body.accessToken;
+  }
+
+  it('changes password, stores the new hash, and clears mustChangePassword', async () => {
+    const token = await registerAndLogin();
+    const response = await request(app)
+      .post('/api/auth/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ currentPassword: 'Pass1234', newPassword: 'NewPass1234' });
+
+    expect(response.status).toBe(204);
+    const user = await repository.findByEmail('asha@example.com');
+    expect(user.passwordHash).toBe('argon2id$test$replacement');
+    expect(user.mustChangePassword).toBe(false);
+    const login = await request(app).post('/api/auth/login').send({
+      email: 'asha@example.com', password: 'NewPass1234',
+    });
+    expect(login.status).toBe(200);
+    expect(login.body.user.mustChangePassword).toBe(false);
+  });
+
+  it('returns 401 INVALID_CREDENTIALS when current password is wrong', async () => {
+    const token = await registerAndLogin();
+    const response = await request(app)
+      .post('/api/auth/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ currentPassword: 'WrongPass1', newPassword: 'NewPass1234' });
+
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({ code: 'INVALID_CREDENTIALS' });
+  });
+
+  it('rejects a weak new password', async () => {
+    const token = await registerAndLogin();
+    const response = await request(app)
+      .post('/api/auth/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ currentPassword: 'Pass1234', newPassword: 'weak' });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+
+  it('rejects reusing the current password', async () => {
+    const token = await registerAndLogin();
+    const response = await request(app)
+      .post('/api/auth/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ currentPassword: 'Pass1234', newPassword: 'Pass1234' });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+
+  it('requires authentication to change a password', async () => {
+    const response = await request(app)
+      .post('/api/auth/change-password')
+      .send({ currentPassword: 'Pass1234', newPassword: 'NewPass1234' });
+
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({ code: 'UNAUTHENTICATED' });
   });
 });

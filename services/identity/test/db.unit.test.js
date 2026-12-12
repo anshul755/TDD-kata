@@ -79,6 +79,8 @@ describe('buildContainer', () => {
     expect(container.repositories.users).toBeDefined();
     expect(container.useCases.registerUser).toBeDefined();
     expect(container.useCases.login).toBeDefined();
+    expect(container.useCases.changePassword).toBeDefined();
+    expect(container.useCases.provisionAdmin).toBeDefined();
     expect(container.tokenService).toBeDefined();
     expect(container.routers.auth).toBeDefined();
     expect(container.readinessChecks).toHaveLength(1);
