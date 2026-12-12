@@ -17,7 +17,7 @@ class CreateEventUseCase {
     const event = Event.create(command, { clock: this.clock, idGenerator: this.idGenerator });
 
     try {
-      await this.inventoryRepository.initialize(event.id, event.capacity, { correlationId });
+      await this.inventoryRepository.initialize(event.id, event.capacity, { correlationId, event });
     } catch (error) {
       await this.compensateInventory(event.id, correlationId);
       throw new InventoryUnavailableError(error);

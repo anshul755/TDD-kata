@@ -3,16 +3,14 @@ require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 const { buildContainer } = require('./container');
 const { createApp } = require('./app');
 const { createPool } = require('./platform/db');
+const { TokenService } = require('./platform/token.service');
+const { loadConfig } = require('./platform/config');
 
-const databaseUrl = process.env.INVENTORY_DATABASE_URL;
-const serviceToken = process.env.INVENTORY_SERVICE_TOKEN;
-if (!databaseUrl || !serviceToken) {
-  throw new Error('INVENTORY_DATABASE_URL and INVENTORY_SERVICE_TOKEN are required.');
-}
-
-const pool = createPool({ databaseUrl });
-const app = createApp(buildContainer({ pool, serviceToken }));
-const server = app.listen(Number(process.env.INVENTORY_PORT || 4103));
+const config = loadConfig();
+const pool = createPool({ databaseUrl: config.databaseUrl });
+const tokenService = new TokenService({ secret: config.jwtSecret, issuer: config.jwtIssuer, audience: config.jwtAudience });
+const app = createApp(buildContainer({ pool, serviceToken: config.serviceToken, tokenService }));
+const server = app.listen(config.port);
 
 async function shutdown() {
   server.close(async () => {

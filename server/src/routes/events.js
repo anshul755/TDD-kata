@@ -1,7 +1,7 @@
 const express = require('express');
 const { AppError } = require('../platform/errors');
 
-function createEventCatalogRouter({ baseUrl, fetchImpl = fetch }) {
+function createEventCatalogRouter({ baseUrl, inventoryBaseUrl, fetchImpl = fetch }) {
   const router = express.Router();
   async function relay(req, res, next, method, eventId, catalogPath) {
     try {
@@ -28,6 +28,23 @@ function createEventCatalogRouter({ baseUrl, fetchImpl = fetch }) {
     }
   }
   router.post('/', (req, res, next) => relay(req, res, next, 'POST'));
+  router.post('/:id/add-seats', async (req, res, next) => {
+    try {
+      const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
+      if (req.get('authorization')) headers.Authorization = req.get('authorization');
+      if (req.id) headers['X-Request-Id'] = req.id;
+      const downstream = await fetchImpl(
+        new URL(`/api/events/${encodeURIComponent(req.params.id)}/add-seats`, inventoryBaseUrl).toString(),
+        { method: 'POST', headers, body: JSON.stringify(req.body) },
+      );
+      if (downstream.status === 204) return res.status(204).end();
+      const payload = await downstream.json().catch(() => null);
+      if (payload === null) return next(new AppError('SERVICE_UNAVAILABLE', 'Inventory returned an invalid response.', 503));
+      return res.status(downstream.status).json(payload);
+    } catch {
+      return next(new AppError('SERVICE_UNAVAILABLE', 'Inventory service is unavailable.', 503));
+    }
+  });
   router.get('/', (req, res, next) => relay(req, res, next, 'GET'));
   router.get('/search', (req, res, next) => relay(req, res, next, 'GET', undefined, '/api/events/search'));
   router.put('/:id', (req, res, next) => relay(req, res, next, 'PUT', req.params.id));

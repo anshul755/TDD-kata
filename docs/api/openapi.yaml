@@ -474,7 +474,7 @@ paths:
       operationId: addEventSeats
       tags: [Events]
       summary: Add seats to an event (admin)
-      description: Inventory owns the capacity and availability mutation.
+      description: Inventory validates the Catalog event projection and atomically increases capacity and availability.
       security:
         - BearerAuth: []
       parameters:
@@ -520,6 +520,16 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/EventNotFound'
+        '409':
+          description: Seats cannot be added after the event start time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: EVENT_STARTED
+                message: Seats cannot be added after the event has started.
+                requestId: req-123
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':

@@ -8,4 +8,12 @@ class AppError extends Error {
   }
 }
 
-module.exports = { AppError };
+class EventNotFoundError extends AppError {
+  constructor() { super('EVENT_NOT_FOUND', 'Event was not found.', 404); }
+}
+
+class EventStartedError extends AppError {
+  constructor() { super('EVENT_STARTED', 'Seats cannot be added after the event has started.', 409); }
+}
+
+module.exports = { AppError, EventNotFoundError, EventStartedError };

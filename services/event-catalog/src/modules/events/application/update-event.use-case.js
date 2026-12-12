@@ -28,6 +28,11 @@ class UpdateEventUseCase {
       }, { correlationId, clock: this.clock });
       await this.outboxRepository.add(client, envelope);
       return { ...updated, ...inventory };
+    }).then(async (updated) => {
+      if (this.inventoryRepository.updateEventProjection) {
+        await this.inventoryRepository.updateEventProjection(id, updated, { correlationId });
+      }
+      return updated;
     });
   }
 }

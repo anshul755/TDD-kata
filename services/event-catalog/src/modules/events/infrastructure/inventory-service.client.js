@@ -7,12 +7,34 @@ class InventoryServiceClient {
     this.fetchImpl = fetchImpl;
   }
 
-  async initialize(eventId, capacity, { correlationId } = {}) {
+  async initialize(eventId, capacity, { correlationId, event } = {}) {
     await this.request('/internal/v1/inventory/events', {
       method: 'POST',
-      body: JSON.stringify({ eventId, capacity }),
+      body: JSON.stringify({ eventId, capacity, ...(event ? { event: this.projection(event) } : {}) }),
       correlationId,
     });
+  }
+
+  async updateEventProjection(eventId, event, { correlationId } = {}) {
+    await this.request(`/internal/v1/inventory/events/${encodeURIComponent(eventId)}/catalog-projection`, {
+      method: 'PUT',
+      body: JSON.stringify(this.projection(event)),
+      correlationId,
+    });
+  }
+
+  projection(event) {
+    return {
+      eventCode: event.eventCode,
+      name: event.name,
+      description: event.description || '',
+      venue: event.venue,
+      category: event.category,
+      startsAt: event.startsAt,
+      unitPriceMinor: event.unitPriceMinor,
+      currency: event.currency || 'INR',
+      status: event.status || 'active',
+    };
   }
 
   async remove(eventId, { correlationId } = {}) {

@@ -3,11 +3,20 @@ const { randomUUID } = require('node:crypto');
 const express = require('express');
 const { z } = require('zod');
 const { AppError } = require('./platform/errors');
+const { authenticate } = require('./middleware/authenticate');
+const { requireRole } = require('./middleware/require-role');
 
 const initializeSchema = z.object({
   eventId: z.string().uuid(),
   capacity: z.number().int().min(1).max(100000),
+  event: z.object({
+    eventCode: z.string().min(1), name: z.string().min(1), description: z.string(),
+    venue: z.string().min(1), category: z.string().min(1), startsAt: z.iso.datetime(),
+    unitPriceMinor: z.number().int().safe().min(0), currency: z.literal('INR'),
+    status: z.enum(['active', 'deleted']),
+  }).strict().optional(),
 }).strict();
+const addSeatsSchema = z.object({ seats: z.number().int().min(1).max(10000) }).strict();
 
 function equalSecret(received, expected) {
   if (typeof received !== 'string' || typeof expected !== 'string') return false;
@@ -25,12 +34,13 @@ function createApp(container) {
     res.set('X-Request-Id', req.id);
     next();
   });
-  app.use((req, res, next) => {
+  const requireServiceToken = (req, res, next) => {
     if (!equalSecret(req.get('x-service-token'), container.serviceToken)) {
       return next(new AppError('UNAUTHENTICATED', 'A valid service token is required.', 401));
     }
     return next();
-  });
+  };
+  app.use('/internal/v1', requireServiceToken);
 
   app.post('/internal/v1/inventory/events', async (req, res, next) => {
     const parsed = initializeSchema.safeParse(req.body);
@@ -41,6 +51,18 @@ function createApp(container) {
     } catch (error) {
       return next(error);
     }
+  });
+
+  app.put('/internal/v1/inventory/events/:eventId/catalog-projection', async (req, res, next) => {
+    const eventId = z.string().uuid().safeParse(req.params.eventId);
+    const event = initializeSchema.shape.event.safeParse(req.body);
+    if (!eventId.success || !event.success || !event.data) {
+      return next(new AppError('VALIDATION_ERROR', 'Catalog event projection is invalid.', 400));
+    }
+    try {
+      await container.transaction((client) => container.inventoryRepository.upsertEventProjection(client, eventId.data, event.data));
+      return res.status(204).end();
+    } catch (error) { return next(error); }
   });
 
   app.delete('/internal/v1/inventory/events/:eventId', async (req, res, next) => {
@@ -75,6 +97,17 @@ function createApp(container) {
       return res.json({ items });
     } catch (error) { return next(error); }
   });
+
+  app.post('/api/events/:eventId/add-seats',
+    authenticate(container.tokenService),
+    requireRole('admin'),
+    (req, res, next) => {
+      const id = z.string().uuid().safeParse(req.params.eventId);
+      const body = addSeatsSchema.safeParse(req.body);
+      if (!id.success || !body.success) return next(new AppError('VALIDATION_ERROR', 'Add-seats request is invalid.', 400));
+      return container.useCases.addSeats.execute(id.data, body.data.seats, { correlationId: req.id })
+        .then((event) => res.status(200).json(event), next);
+    });
 
   app.use((req, res, next) => next(new AppError('NOT_FOUND', 'Route was not found.', 404)));
   app.use((error, req, res, next) => {

@@ -36,7 +36,7 @@ function buildContainer({ config, logger, pool, clock = systemClock, inventoryRe
     eventRepository, bookingRepository: bookingClient, inventoryRepository: inventoryClient,
     outboxRepository, transaction, clock,
   });
-  const deleteEvent = new DeleteEventUseCase({ eventRepository, outboxRepository, transaction, clock });
+  const deleteEvent = new DeleteEventUseCase({ eventRepository, inventoryRepository: inventoryClient, outboxRepository, transaction, clock });
   const searchEvents = new SearchEventsUseCase({ eventQueryRepository, inventoryRepository: inventoryClient, clock });
 
   return {
