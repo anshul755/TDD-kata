@@ -7,11 +7,17 @@ import { loginRequest, registerRequest, changePasswordRequest } from '../auth-ap
 import { AppRoutes } from '../../../routes/AppRoutes.jsx';
 import { request } from '../../../api/http.js';
 import { listEvents, searchEvents } from '../../../api/events.js';
+import { listMyBookings } from '../../../api/bookings.js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../../../api/events.js', () => ({
   listEvents: vi.fn(),
   searchEvents: vi.fn(),
+}));
+
+vi.mock('../../../api/bookings.js', () => ({
+  createBooking: vi.fn(),
+  listMyBookings: vi.fn(),
 }));
 
 vi.mock('../auth-api.js', () => ({
@@ -67,6 +73,7 @@ beforeEach(() => {
   changePasswordRequest.mockReset();
   listEvents.mockReset().mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
   searchEvents.mockReset().mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
+  listMyBookings.mockReset().mockResolvedValue({ items: [] });
 });
 
 afterEach(() => {
