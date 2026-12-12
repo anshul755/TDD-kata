@@ -9,7 +9,8 @@
     "scan:secrets": "node scripts/scan-secrets.js",
     "test:e2e": "playwright test",
     "create-topics": "node scripts/create-topics.js",
-    "migrate": "node scripts/migrate-all.js"
+    "migrate": "node scripts/migrate-all.js",
+    "audit:routes": "node scripts/audit-openapi-routes.js"
   },
   "dependencies": {
     "kafkajs": "^2.2.4"

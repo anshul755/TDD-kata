@@ -1,0 +1,8 @@
+
+> event-ticket-server@1.0.0 check-integrity
+> node scripts/check-integrity.js
+
+Identity integrity check failed: IDENTITY_DATABASE_URL is required for the Identity integrity check.
+Event Catalog integrity check failed: CATALOG_DATABASE_URL is required for the Event Catalog integrity check.
+Inventory integrity check failed: INVENTORY_DATABASE_URL is required for the Inventory integrity check.
+Booking integrity check failed: BOOKING_DATABASE_URL is required for the Booking integrity check.

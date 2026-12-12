@@ -1,0 +1,103 @@
+
+> event-ticket-booking-platform@1.0.0 test:e2e
+> playwright test
+
+[WebServer] (node:3320) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:18296) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:18856) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] express-rate-limit: async error during store initialization. Error: NOSCRIPT uploading script failed: Error: Stream isn't writeable and enableOfflineQueue options is false
+[WebServer]     at RedisStore.loadScript (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:107:13)
+[WebServer]     at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+[WebServer]     at async Promise.all (index 0)
+[WebServer]     at async RedisStore.init (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:168:5) {
+[WebServer]   [cause]: Error: Stream isn't writeable and enableOfflineQueue options is false
+[WebServer]       at EventEmitter.sendCommand (D:\TDD Kata\services\booking\node_modules\ioredis\built\Redis.js:486:32)
+[WebServer]       at EventEmitter.<anonymous> (D:\TDD Kata\services\booking\node_modules\ioredis\built\utils\Commander.js:90:25)
+[WebServer]       at Object.command (D:\TDD Kata\services\booking\src\platform\redis.js:25:27)
+[WebServer]       at RedisStore.sendCommand (D:\TDD Kata\services\booking\src\middleware\rate-limit.js:10:67)
+[WebServer]       at RedisStore.sendCommand (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:78:49)
+[WebServer]       at RedisStore.loadScript (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:97:33)
+[WebServer]       at RedisStore.loadIncrementScript (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:116:17)
+[WebServer]       at RedisStore.init (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:166:36)
+[WebServer]       at rateLimit (D:\TDD Kata\services\booking\node_modules\express-rate-limit\dist\index.cjs:912:38)
+[WebServer]       at build (D:\TDD Kata\services\booking\src\middleware\rate-limit.js:27:12)
+[WebServer] }
+[WebServer] express-rate-limit: async error during store initialization. Error: NOSCRIPT uploading script failed: Error: Stream isn't writeable and enableOfflineQueue options is false
+[WebServer]     at RedisStore.loadScript (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:107:13)
+[WebServer]     at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+[WebServer]     at async Promise.all (index 0)
+[WebServer]     at async RedisStore.init (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:168:5) {
+[WebServer]   [cause]: Error: Stream isn't writeable and enableOfflineQueue options is false
+[WebServer]       at EventEmitter.sendCommand (D:\TDD Kata\services\booking\node_modules\ioredis\built\Redis.js:486:32)
+[WebServer]       at EventEmitter.<anonymous> (D:\TDD Kata\services\booking\node_modules\ioredis\built\utils\Commander.js:90:25)
+[WebServer]       at Object.command (D:\TDD Kata\services\booking\src\platform\redis.js:25:27)
+[WebServer]       at RedisStore.sendCommand (D:\TDD Kata\services\booking\src\middleware\rate-limit.js:10:67)
+[WebServer]       at RedisStore.sendCommand (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:78:49)
+[WebServer]       at RedisStore.loadScript (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:97:33)
+[WebServer]       at RedisStore.loadIncrementScript (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:116:17)
+[WebServer]       at RedisStore.init (D:\TDD Kata\services\booking\node_modules\rate-limit-redis\dist\index.cjs:166:36)
+[WebServer]       at rateLimit (D:\TDD Kata\services\booking\node_modules\express-rate-limit\dist\index.cjs:912:38)
+[WebServer]       at build (D:\TDD Kata\services\booking\src\middleware\rate-limit.js:27:12)
+[WebServer] }
+[WebServer] (node:21916) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] express-rate-limit: async error during store initialization. Error: NOSCRIPT uploading script failed: Error: Stream isn't writeable and enableOfflineQueue options is false
+[WebServer]     at RedisStore.loadScript (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:107:13)
+[WebServer]     at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+[WebServer]     at async Promise.all (index 0)
+[WebServer]     at async RedisStore.init (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:168:5) {
+[WebServer]   [cause]: Error: Stream isn't writeable and enableOfflineQueue options is false
+[WebServer]       at EventEmitter.sendCommand (D:\TDD Kata\server\node_modules\ioredis\built\Redis.js:486:32)
+[WebServer]       at EventEmitter.<anonymous> (D:\TDD Kata\server\node_modules\ioredis\built\utils\Commander.js:90:25)
+[WebServer]       at Object.command (D:\TDD Kata\server\src\platform\redis.js:26:27)
+[WebServer]       at RedisStore.sendCommand (D:\TDD Kata\server\src\middleware\rate-limit.js:12:37)
+[WebServer]       at RedisStore.sendCommand (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:78:49)
+[WebServer]       at RedisStore.loadScript (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:97:33)
+[WebServer]       at RedisStore.loadIncrementScript (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:116:17)
+[WebServer]       at RedisStore.init (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:166:36)
+[WebServer]       at rateLimit (D:\TDD Kata\server\node_modules\express-rate-limit\dist\index.cjs:912:38)
+[WebServer]       at build (D:\TDD Kata\server\src\middleware\rate-limit.js:31:12)
+[WebServer] }
+[WebServer] express-rate-limit: async error during store initialization. Error: NOSCRIPT uploading script failed: Error: Stream isn't writeable and enableOfflineQueue options is false
+[WebServer]     at RedisStore.loadScript (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:107:13)
+[WebServer]     at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+[WebServer]     at async Promise.all (index 0)
+[WebServer]     at async RedisStore.init (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:168:5) {
+[WebServer]   [cause]: Error: Stream isn't writeable and enableOfflineQueue options is false
+[WebServer]       at EventEmitter.sendCommand (D:\TDD Kata\server\node_modules\ioredis\built\Redis.js:486:32)
+[WebServer]       at EventEmitter.<anonymous> (D:\TDD Kata\server\node_modules\ioredis\built\utils\Commander.js:90:25)
+[WebServer]       at Object.command (D:\TDD Kata\server\src\platform\redis.js:26:27)
+[WebServer]       at RedisStore.sendCommand (D:\TDD Kata\server\src\middleware\rate-limit.js:12:37)
+[WebServer]       at RedisStore.sendCommand (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:78:49)
+[WebServer]       at RedisStore.loadScript (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:97:33)
+[WebServer]       at RedisStore.loadIncrementScript (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:116:17)
+[WebServer]       at RedisStore.init (D:\TDD Kata\server\node_modules\rate-limit-redis\dist\index.cjs:166:36)
+[WebServer]       at rateLimit (D:\TDD Kata\server\node_modules\express-rate-limit\dist\index.cjs:912:38)
+[WebServer]       at build (D:\TDD Kata\server\src\middleware\rate-limit.js:31:12)
+[WebServer] }
+[WebServer] (node:11592) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+could not connect to postgres: Error: connect ECONNREFUSED 127.0.0.1:5433
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1705:16) {
+  errno: -4078,
+  code: 'ECONNREFUSED',
+  syscall: 'connect',
+  address: '127.0.0.1',
+  port: 5433
+}
+Identity migration failed: connect ECONNREFUSED 127.0.0.1:5433
+Error: Command failed: C:\Program Files\nodejs\node.exe scripts/migrate.js test
+
+   at global-setup.js:11
+
+   9 |   const services = ['identity', 'event-catalog', 'inventory', 'booking'];
+  10 |   for (const service of services) {
+> 11 |     execFileSync(process.execPath, ['scripts/migrate.js', 'test'], {
+     |     ^
+  12 |       cwd: path.join(root, 'services', service),
+  13 |       env,
+  14 |       stdio: 'inherit',
+    at globalSetup (D:\TDD Kata\tests\e2e\global-setup.js:11:5)

@@ -1,0 +1,4 @@
+
+> event-ticket-booking-platform@1.0.0 lint
+> eslint .
+
