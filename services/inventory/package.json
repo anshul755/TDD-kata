@@ -1,0 +1,26 @@
+{
+  "name": "event-ticket-inventory",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/server.js",
+  "scripts": {
+    "migrate": "node scripts/migrate.js production",
+    "migrate:test": "node scripts/migrate.js test",
+    "test": "jest --runInBand",
+    "test:unit": "jest --runInBand --config jest.unit.config.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "node-pg-migrate": "^9.0.1",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "jest": "^30.0.5"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testMatch": ["<rootDir>/test/**/*.test.js", "<rootDir>/src/**/*.test.js"],
+    "globalSetup": "<rootDir>/test/global-setup.js"
+  }
+}
