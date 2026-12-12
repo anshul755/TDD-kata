@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBooking, listMyBookings } from './bookings.js';
+import { cancelBooking, createBooking, listMyBookings } from './bookings.js';
 import { post, get } from './http.js';
 
 vi.mock('./http.js', () => ({ post: vi.fn(), get: vi.fn() }));
@@ -23,5 +23,13 @@ describe('booking API', () => {
     await listMyBookings();
 
     expect(get).toHaveBeenCalledWith('/api/bookings/me');
+  });
+
+  it('cancels a booking through the gateway API', async () => {
+    post.mockResolvedValue({ id: 'booking-1', status: 'cancelled' });
+
+    await cancelBooking('booking-1');
+
+    expect(post).toHaveBeenCalledWith('/api/bookings/booking-1/cancel', undefined);
   });
 });
