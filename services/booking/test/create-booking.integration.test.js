@@ -1,11 +1,21 @@
 const request = require('supertest');
 const { afterAll, beforeEach, describe, expect, it } = require('@jest/globals');
 const { createApp } = require('../src/app');
-const { CreateBookingUseCase } = require('../src/modules/bookings/application/create-booking.use-case');
-const { BookingTransaction } = require('../src/modules/bookings/infrastructure/booking-transaction');
-const { PostgresBookingRepository } = require('../src/modules/bookings/infrastructure/postgres-booking.repository');
+const {
+  CreateBookingUseCase,
+} = require('../src/modules/bookings/application/create-booking.use-case');
+const {
+  BookingTransaction,
+} = require('../src/modules/bookings/infrastructure/booking-transaction');
+const {
+  PostgresBookingRepository,
+} = require('../src/modules/bookings/infrastructure/postgres-booking.repository');
 const outboxRepository = require('../src/modules/messaging/infrastructure/outbox.repository');
 const { closePool, getPool, resetDb } = require('./helpers/db');
+const {
+  createRelayLoop,
+  publishBatch,
+} = require('../src/modules/messaging/infrastructure/outbox-relay');
 
 const eventId = 'a0000000-0000-4000-8000-000000000001';
 const userId = 'b0000000-0000-4000-8000-000000000001';
@@ -23,7 +33,9 @@ function createInventoryClient({ availableSeats = 10 } = {}) {
   let remaining = availableSeats;
   const reservations = new Map();
   return {
-    get availableSeats() { return remaining; },
+    get availableSeats() {
+      return remaining;
+    },
     reserve: jest.fn(async ({ reservationId, tickets }) => {
       if (reservations.has(reservationId)) return reservations.get(reservationId);
       if (tickets > remaining) {
@@ -46,7 +58,11 @@ function createInventoryClient({ availableSeats = 10 } = {}) {
   };
 }
 
-function buildApp({ quote = eventQuote, inventoryClient = createInventoryClient(), bookingRepository } = {}) {
+function buildApp({
+  quote = eventQuote,
+  inventoryClient = createInventoryClient(),
+  bookingRepository,
+} = {}) {
   const repository = bookingRepository || new PostgresBookingRepository();
   const clock = { now: () => new Date('2030-01-01T00:00:00.000Z') };
   const useCase = new CreateBookingUseCase({
@@ -62,14 +78,18 @@ function buildApp({ quote = eventQuote, inventoryClient = createInventoryClient(
     serviceToken: 'booking-service-test-token',
     pool: getPool(),
     bookingRepository: repository,
-    tokenService: { verify: (token) => token === 'valid-token' ? { sub: userId, role: 'customer' } : null },
+    tokenService: {
+      verify: (token) => (token === 'valid-token' ? { sub: userId, role: 'customer' } : null),
+    },
     useCases: { createBooking: useCase },
   });
   return { app, inventoryClient, repository };
 }
 
 async function postBooking(app, body = { tickets: 2 }, key = 'booking-key-01') {
-  let call = request(app).post(`/api/events/${eventId}/book`).set('Authorization', 'Bearer valid-token');
+  let call = request(app)
+    .post(`/api/events/${eventId}/book`)
+    .set('Authorization', 'Bearer valid-token');
   if (key !== null) call = call.set('Idempotency-Key', key);
   return call.send(body);
 }
@@ -107,22 +127,31 @@ describe('POST /api/events/:id/book', () => {
     expect(inventoryClient.availableSeats).toBe(8);
     expect(await rowCounts()).toEqual({ bookings: 1, outbox: 1, idempotency: 1 });
     const stored = await getPool().query('SELECT * FROM bookings');
-    expect(stored.rows[0]).toMatchObject({ user_id: userId, event_id: eventId, tickets: 2, unit_price_minor: '150000', total_price_minor: '300000' });
+    expect(stored.rows[0]).toMatchObject({
+      user_id: userId,
+      event_id: eventId,
+      tickets: 2,
+      unit_price_minor: '150000',
+      total_price_minor: '300000',
+    });
   });
 
-  it.each([
-    [0], [-1], [1.5], ['2'], [11],
-  ])('rejects invalid ticket count %p without side effects', async (tickets) => {
-    const { app, inventoryClient } = buildApp();
-    const response = await postBooking(app, { tickets });
-    expect(response.status).toBe(400);
-    expect(response.body.code).toBe('VALIDATION_ERROR');
-    expect(inventoryClient.availableSeats).toBe(10);
-    expect(await rowCounts()).toEqual({ bookings: 0, outbox: 0, idempotency: 0 });
-  });
+  it.each([[0], [-1], [1.5], ['2'], [11]])(
+    'rejects invalid ticket count %p without side effects',
+    async (tickets) => {
+      const { app, inventoryClient } = buildApp();
+      const response = await postBooking(app, { tickets });
+      expect(response.status).toBe(400);
+      expect(response.body.code).toBe('VALIDATION_ERROR');
+      expect(inventoryClient.availableSeats).toBe(10);
+      expect(await rowCounts()).toEqual({ bookings: 0, outbox: 0, idempotency: 0 });
+    },
+  );
 
   it('rejects more tickets than Inventory can reserve without local writes', async () => {
-    const { app, inventoryClient } = buildApp({ inventoryClient: createInventoryClient({ availableSeats: 1 }) });
+    const { app, inventoryClient } = buildApp({
+      inventoryClient: createInventoryClient({ availableSeats: 1 }),
+    });
     const response = await postBooking(app, { tickets: 2 });
     expect(response.status).toBe(409);
     expect(response.body.code).toBe('INSUFFICIENT_SEATS');
@@ -139,7 +168,9 @@ describe('POST /api/events/:id/book', () => {
     const { app, inventoryClient } = buildApp({ quote });
     const response = await postBooking(app);
     expect(response.status).toBe(quote?.status === 'deleted' || !quote ? 404 : 409);
-    expect(response.body.code).toBe(quote?.status === 'deleted' || !quote ? 'EVENT_NOT_FOUND' : 'EVENT_STARTED');
+    expect(response.body.code).toBe(
+      quote?.status === 'deleted' || !quote ? 'EVENT_NOT_FOUND' : 'EVENT_STARTED',
+    );
     expect(inventoryClient.availableSeats).toBe(10);
     expect(await rowCounts()).toEqual({ bookings: 0, outbox: 0, idempotency: 0 });
   });
@@ -150,20 +181,55 @@ describe('POST /api/events/:id/book', () => {
     const response = await postBooking(app, { tickets: 2 }, null);
     expect(response.status).toBe(201);
     quote.unitPriceMinor = 220000;
-    const stored = await getPool().query('SELECT unit_price_minor, total_price_minor FROM bookings');
+    const stored = await getPool().query(
+      'SELECT unit_price_minor, total_price_minor FROM bookings',
+    );
     expect(stored.rows[0]).toEqual({ unit_price_minor: '150000', total_price_minor: '300000' });
   });
 
   it('compensates Inventory and rolls back Booking rows when booking persistence fails', async () => {
     const inventoryClient = createInventoryClient();
     const repository = new PostgresBookingRepository();
-    repository.insertBooking = jest.fn(async () => { throw new Error('forced booking insert failure'); });
+    repository.insertBooking = jest.fn(async () => {
+      throw new Error('forced booking insert failure');
+    });
     const { app } = buildApp({ inventoryClient, bookingRepository: repository });
     const response = await postBooking(app);
     expect(response.status).toBe(500);
     expect(inventoryClient.availableSeats).toBe(10);
     expect(inventoryClient.release).toHaveBeenCalledTimes(1);
     expect(await rowCounts()).toEqual({ bookings: 0, outbox: 0, idempotency: 0 });
+  });
+
+  it('keeps booking successful while Kafka is down and publishes the committed outbox row after recovery', async () => {
+    const { app } = buildApp();
+    const producer = {
+      send: jest
+        .fn()
+        .mockRejectedValueOnce(new Error('Kafka unavailable'))
+        .mockResolvedValue(undefined),
+    };
+    const relay = createRelayLoop({
+      publishBatch: () => publishBatch({ pool: getPool(), producer }),
+      intervalMs: 5,
+      logger: { error: jest.fn() },
+    });
+    relay.start();
+    const response = await postBooking(app, { tickets: 1 }, null);
+    expect(response.status).toBe(201);
+    const deadline = Date.now() + 3000;
+    let publishedAt = null;
+    while (!publishedAt && Date.now() < deadline) {
+      publishedAt = (await getPool().query('SELECT published_at FROM outbox_events')).rows[0]
+        ?.published_at;
+      if (!publishedAt) await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await relay.stop();
+    expect(producer.send).toHaveBeenCalledTimes(2);
+    expect(publishedAt).not.toBeNull();
+    expect(
+      (await getPool().query('SELECT published_at FROM outbox_events')).rows[0].published_at,
+    ).not.toBeNull();
   });
 
   it('replays a same-key response and rejects a changed payload', async () => {

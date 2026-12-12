@@ -22,7 +22,7 @@ function getTestPool() {
 }
 
 async function resetDb(pool = getTestPool()) {
-  await pool.query('TRUNCATE TABLE users RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE TABLE outbox_events, users RESTART IDENTITY CASCADE');
 }
 
 async function closeTestPool() {

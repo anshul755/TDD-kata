@@ -1,5 +1,7 @@
 const { describe, expect, it } = require('@jest/globals');
+const { TOPICS } = require('../../src/modules/messaging/topics');
 const {
+  createAuditLogConsumer,
   createAuditLogHandler,
 } = require('../../src/modules/messaging/consumers/audit-log.consumer');
 
@@ -27,5 +29,33 @@ describe('audit log consumer handler', () => {
       envelope.occurredAt,
     ]);
     expect(client.query.mock.calls[0][0]).toMatch(/ON CONFLICT \(event_id\) DO NOTHING/);
+  });
+});
+
+describe('audit log consumer subscriptions', () => {
+  it('subscribes to user, event, and booking topics', async () => {
+    const consumer = {
+      connect: jest.fn(),
+      subscribe: jest.fn(),
+      run: jest.fn(),
+      stop: jest.fn(),
+      disconnect: jest.fn(),
+      commitOffsets: jest.fn(),
+    };
+    const producer = { connect: jest.fn(), disconnect: jest.fn(), send: jest.fn() };
+    const audit = createAuditLogConsumer({
+      kafka: { consumer: jest.fn(() => consumer) },
+      pool: { connect: jest.fn() },
+      producer,
+    });
+
+    await audit.start();
+
+    expect(consumer.subscribe.mock.calls.map(([options]) => options.topic)).toEqual([
+      TOPICS.USER,
+      TOPICS.EVENT,
+      TOPICS.BOOKING,
+    ]);
+    await audit.stop();
   });
 });

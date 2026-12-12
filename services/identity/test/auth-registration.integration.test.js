@@ -1,7 +1,9 @@
 const request = require('supertest');
 const { User } = require('../src/modules/auth/domain/user');
 const { RegisterUserUseCase } = require('../src/modules/auth/application/register-user.use-case');
-const { PostgresUserRepository } = require('../src/modules/auth/infrastructure/postgres-user.repository');
+const {
+  PostgresUserRepository,
+} = require('../src/modules/auth/infrastructure/postgres-user.repository');
 const { buildContainer } = require('../src/container');
 const { createApp } = require('../src/app');
 const { closeTestPool, getTestPool, resetDb } = require('./helpers/db');
@@ -16,13 +18,16 @@ describe('Identity registration persistence and API', () => {
     pool = getTestPool();
     repository = new PostgresUserRepository(pool);
     passwordHasher = {
-      hash: jest.fn(async (password) => (
-        password === 'Pass1234' ? 'argon2id$test$original' : 'argon2id$test$replacement'
-      )),
-      verify: jest.fn(async (password, passwordHash) => ({
-        Pass1234: 'argon2id$test$original',
-        NewPass1234: 'argon2id$test$replacement',
-      })[password] === passwordHash),
+      hash: jest.fn(async (password) =>
+        password === 'Pass1234' ? 'argon2id$test$original' : 'argon2id$test$replacement',
+      ),
+      verify: jest.fn(
+        async (password, passwordHash) =>
+          ({
+            Pass1234: 'argon2id$test$original',
+            NewPass1234: 'argon2id$test$replacement',
+          })[password] === passwordHash,
+      ),
     };
     const container = buildContainer({
       config: {
@@ -81,10 +86,7 @@ describe('Identity registration persistence and API', () => {
     const useCase = new RegisterUserUseCase({ userRepository: repository, passwordHasher });
     const command = { name: 'Asha Rao', email: 'asha@example.com', password: 'Pass1234' };
 
-    const results = await Promise.allSettled([
-      useCase.execute(command),
-      useCase.execute(command),
-    ]);
+    const results = await Promise.allSettled([useCase.execute(command), useCase.execute(command)]);
 
     expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
     expect(results.filter(({ status }) => status === 'rejected')).toHaveLength(1);
@@ -113,15 +115,36 @@ describe('Identity registration persistence and API', () => {
     expect(passwordHasher.hash).toHaveBeenCalledWith('Pass1234');
   });
 
-  it('rejects a role field instead of accepting an admin registration', async () => {
+  it('writes a UserRegistered outbox event with the incoming request id', async () => {
     const response = await request(app)
       .post('/api/auth/register')
-      .send({
-        name: 'Asha Rao',
-        email: 'asha@example.com',
-        password: 'Pass1234',
-        role: 'admin',
-      });
+      .set('X-Request-Id', 'identity-registration-request-42')
+      .send({ name: 'Asha Rao', email: 'asha@example.com', password: 'Pass1234' });
+
+    expect(response.status).toBe(201);
+    const result = await pool.query(
+      `SELECT event_type, aggregate_id, correlation_id, payload
+         FROM outbox_events WHERE event_type = 'UserRegistered'`,
+    );
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({
+      event_type: 'UserRegistered',
+      aggregate_id: response.body.user.id,
+      correlation_id: 'identity-registration-request-42',
+    });
+    expect(result.rows[0].payload).toMatchObject({
+      userId: response.body.user.id,
+      role: 'customer',
+    });
+  });
+
+  it('rejects a role field instead of accepting an admin registration', async () => {
+    const response = await request(app).post('/api/auth/register').send({
+      name: 'Asha Rao',
+      email: 'asha@example.com',
+      password: 'Pass1234',
+      role: 'admin',
+    });
 
     expect(response.status).toBe(400);
     expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -148,12 +171,18 @@ describe('Identity registration persistence and API', () => {
   });
 
   it('logs in and returns a JWT with the public user fields', async () => {
-    await request(app).post('/api/auth/register').send({
-      name: 'Asha Rao', email: 'asha@example.com', password: 'Pass1234',
-    }).expect(201);
+    await request(app)
+      .post('/api/auth/register')
+      .send({
+        name: 'Asha Rao',
+        email: 'asha@example.com',
+        password: 'Pass1234',
+      })
+      .expect(201);
 
     const response = await request(app).post('/api/auth/login').send({
-      email: ' ASHA@EXAMPLE.COM ', password: 'Pass1234',
+      email: ' ASHA@EXAMPLE.COM ',
+      password: 'Pass1234',
     });
 
     expect(response.status).toBe(200);
@@ -174,13 +203,20 @@ describe('Identity registration persistence and API', () => {
 
   it('returns the same invalid-credentials response for unknown email and wrong password', async () => {
     const unknownEmailResponse = await request(app).post('/api/auth/login').send({
-      email: 'nobody@example.com', password: 'Pass1234',
+      email: 'nobody@example.com',
+      password: 'Pass1234',
     });
-    await request(app).post('/api/auth/register').send({
-      name: 'Asha Rao', email: 'asha@example.com', password: 'Pass1234',
-    }).expect(201);
+    await request(app)
+      .post('/api/auth/register')
+      .send({
+        name: 'Asha Rao',
+        email: 'asha@example.com',
+        password: 'Pass1234',
+      })
+      .expect(201);
     const wrongPasswordResponse = await request(app).post('/api/auth/login').send({
-      email: 'asha@example.com', password: 'WrongPass1',
+      email: 'asha@example.com',
+      password: 'WrongPass1',
     });
 
     expect(unknownEmailResponse.status).toBe(401);
@@ -188,7 +224,10 @@ describe('Identity registration persistence and API', () => {
     expect(unknownEmailResponse.body).toMatchObject({ code: 'INVALID_CREDENTIALS' });
     expect(wrongPasswordResponse.body).toMatchObject({ code: 'INVALID_CREDENTIALS' });
     expect(unknownEmailResponse.body.message).toBe(wrongPasswordResponse.body.message);
-    expect(passwordHasher.verify).toHaveBeenCalledWith('Pass1234', expect.stringMatching(/^\$argon2id\$/));
+    expect(passwordHasher.verify).toHaveBeenCalledWith(
+      'Pass1234',
+      expect.stringMatching(/^\$argon2id\$/),
+    );
   });
 
   it('validates login request bodies', async () => {
@@ -199,12 +238,21 @@ describe('Identity registration persistence and API', () => {
   });
 
   async function registerAndLogin() {
-    await request(app).post('/api/auth/register').send({
-      name: 'Asha Rao', email: 'asha@example.com', password: 'Pass1234',
-    }).expect(201);
-    const login = await request(app).post('/api/auth/login').send({
-      email: 'asha@example.com', password: 'Pass1234',
-    }).expect(200);
+    await request(app)
+      .post('/api/auth/register')
+      .send({
+        name: 'Asha Rao',
+        email: 'asha@example.com',
+        password: 'Pass1234',
+      })
+      .expect(201);
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({
+        email: 'asha@example.com',
+        password: 'Pass1234',
+      })
+      .expect(200);
     return login.body.accessToken;
   }
 
@@ -220,7 +268,8 @@ describe('Identity registration persistence and API', () => {
     expect(user.passwordHash).toBe('argon2id$test$replacement');
     expect(user.mustChangePassword).toBe(false);
     const login = await request(app).post('/api/auth/login').send({
-      email: 'asha@example.com', password: 'NewPass1234',
+      email: 'asha@example.com',
+      password: 'NewPass1234',
     });
     expect(login.status).toBe(200);
     expect(login.body.user.mustChangePassword).toBe(false);
