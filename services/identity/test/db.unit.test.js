@@ -55,12 +55,13 @@ describe('withTransaction', () => {
 });
 
 describe('buildContainer', () => {
-  it('returns its dependencies with empty repositories and use cases', () => {
+  it('wires the Identity registration use case and auth router', () => {
     const dependencies = {
       config: { port: 4101 },
       logger: { info: jest.fn() },
       pool: { query: jest.fn().mockResolvedValue({ rows: [{ '?column?': 1 }] }) },
       clock: { now: jest.fn(() => new Date('2026-01-01T00:00:00.000Z')) },
+      passwordHasher: { hash: jest.fn() },
     };
 
     const container = buildContainer(dependencies);
@@ -69,8 +70,9 @@ describe('buildContainer', () => {
     expect(container.logger).toBe(dependencies.logger);
     expect(container.pool).toBe(dependencies.pool);
     expect(container.clock).toBe(dependencies.clock);
-    expect(container.repositories).toEqual({});
-    expect(container.useCases).toEqual({});
+    expect(container.repositories.users).toBeDefined();
+    expect(container.useCases.registerUser).toBeDefined();
+    expect(container.routers.auth).toBeDefined();
     expect(container.readinessChecks).toHaveLength(1);
   });
 

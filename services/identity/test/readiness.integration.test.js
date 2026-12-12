@@ -1,7 +1,17 @@
 const { Pool } = require('pg');
 const request = require('supertest');
 const { createApp } = require('../src/app');
+const { buildContainer } = require('../src/container');
 const { closeTestPool, getTestPool } = require('./helpers/db');
+
+function createTestApp(pool) {
+  return createApp(buildContainer({
+    config: {},
+    logger: undefined,
+    pool,
+    clock: { now: () => new Date('2026-06-01T12:00:00.000Z') },
+  }));
+}
 
 describe('Identity readiness', () => {
   let testPool;
@@ -20,7 +30,7 @@ describe('Identity readiness', () => {
       connectionTimeoutMillis: 100,
       max: 1,
     });
-    const app = createApp({ pool: unavailablePool });
+    const app = createTestApp(unavailablePool);
 
     try {
       const response = await request(app).get('/health/ready');
@@ -32,7 +42,7 @@ describe('Identity readiness', () => {
   });
 
   it('returns 200 when the Identity test database is available', async () => {
-    const app = createApp({ pool: testPool });
+    const app = createTestApp(testPool);
     const response = await request(app).get('/health/ready');
 
     expect(response.status).toBe(200);
