@@ -27,6 +27,10 @@ describe('loadConfig', () => {
     expect(config.bookingServiceUrl).toBe('http://localhost:4104');
     expect(config.redisUrl).toBeUndefined();
     expect(config.kafkaBrokers).toBeUndefined();
+    expect(config.rateLimits).toEqual({
+      global: { limit: 300, windowMs: 60_000 },
+      login: { limit: 10, windowMs: 900_000 },
+    });
   });
 
   it('requires readable JWT issuer and audience settings', () => {
@@ -43,13 +47,26 @@ describe('loadConfig', () => {
       PORT: '4400',
     });
 
-    expect(config.corsOrigins).toEqual([
-      'http://localhost:5173',
-      'https://admin.example.test',
-    ]);
+    expect(config.corsOrigins).toEqual(['http://localhost:5173', 'https://admin.example.test']);
     expect(config.redisUrl).toBe('redis://localhost:6379');
     expect(config.kafkaBrokers).toEqual(['localhost:9092', 'localhost:9093']);
     expect(config.port).toBe(4400);
+    expect(config.rateLimits.global.limit).toBe(300);
+  });
+
+  it('loads configured gateway rate-limit thresholds', () => {
+    const config = loadConfig({
+      ...validEnv,
+      RATE_LIMIT_GLOBAL_MAX: '75',
+      RATE_LIMIT_GLOBAL_WINDOW_MS: '30000',
+      RATE_LIMIT_LOGIN_MAX: '4',
+      RATE_LIMIT_LOGIN_WINDOW_MS: '120000',
+    });
+
+    expect(config.rateLimits).toEqual({
+      global: { limit: 75, windowMs: 30_000 },
+      login: { limit: 4, windowMs: 120_000 },
+    });
   });
 
   it('rejects invalid port values with a readable error', () => {
