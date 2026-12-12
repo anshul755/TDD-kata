@@ -6,6 +6,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "scan:secrets": "node scripts/scan-secrets.js",
     "create-topics": "node scripts/create-topics.js"
   },
   "dependencies": {
