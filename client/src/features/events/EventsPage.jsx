@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { listEvents, searchEvents } from '../../api/events.js';
 import { rupeesToPaise } from '../../utils/money.js';
 import { EventCard } from './EventCard.jsx';
+import { BookingDialog } from '../bookings/BookingDialog.jsx';
 
 const DEBOUNCE_MS = 300;
 
@@ -80,7 +81,7 @@ export function EventsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const paramsString = searchParams.toString();
   const [filters, setFilters] = useState(() => readFilters(searchParams));
-  const [bookMessage, setBookMessage] = useState('');
+  const [selectedEvent, setSelectedEvent] = useState(null);
   const debounceTimer = useRef();
   const validationMessage = validateFilters(filters);
   const { result: requestParams, hasSearch } = useMemo(
@@ -123,6 +124,7 @@ export function EventsPage() {
 
   const events = query.data?.items || [];
   const pageCount = Math.max(1, Math.ceil((query.data?.total || 0) / pageSize));
+  const closeBookingDialog = useCallback(() => setSelectedEvent(null), []);
 
   return (
     <section aria-labelledby="events-heading" className="space-y-6">
@@ -177,7 +179,6 @@ export function EventsPage() {
         {validationMessage && <p aria-live="polite" className="mt-3 text-sm font-semibold text-rose-700">{validationMessage}</p>}
       </div>
 
-      {bookMessage && <p aria-live="polite" className="rounded-xl bg-fuchsia-50 px-4 py-3 text-sm font-semibold text-fuchsia-900">{bookMessage}</p>}
       {query.isPending && !validationMessage && <p aria-live="polite" className="py-10 text-center text-slate-600">Finding events…</p>}
       {query.isError && !validationMessage && (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center" role="alert">
@@ -191,7 +192,7 @@ export function EventsPage() {
       {query.isSuccess && events.length > 0 && !validationMessage && (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {events.map((event) => <EventCard event={event} key={event.id} onBook={(selected) => setBookMessage(`${selected.name} booking will be available soon.`)} />)}
+            {events.map((event) => <EventCard event={event} key={event.id} onBook={setSelectedEvent} />)}
           </div>
           <nav aria-label="Event pages" className="flex items-center justify-center gap-4 pt-2">
             <button className="rounded-full border border-slate-300 px-4 py-2 text-sm font-bold hover:bg-white focus-visible:outline-2 focus-visible:outline-fuchsia-700 disabled:opacity-40" disabled={page <= 1} onClick={() => setSearchParams(updateParams(searchParams, { page: page - 1 }))} type="button">Previous</button>
@@ -200,6 +201,7 @@ export function EventsPage() {
           </nav>
         </>
       )}
+      {selectedEvent && <BookingDialog event={selectedEvent} onClose={closeBookingDialog} />}
     </section>
   );
 }
