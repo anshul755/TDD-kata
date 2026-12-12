@@ -63,7 +63,7 @@ function errorHandler(logger) {
     } else if (error instanceof AppError) {
       status = error.httpStatus;
       code = error.code;
-      message = error.message;
+      message = status >= 500 ? 'An unexpected error occurred.' : error.message;
     }
 
     const requestId = req.id;

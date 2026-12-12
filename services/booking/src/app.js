@@ -191,7 +191,10 @@ function createApp(container) {
     if (httpStatus >= 500) container.logger?.error?.(error);
     return res.status(httpStatus).json({
       code: error.code || 'INTERNAL_ERROR',
-      message: error.httpStatus ? error.message : 'An unexpected error occurred.',
+      message:
+        error.httpStatus && error.httpStatus < 500
+          ? error.message
+          : 'An unexpected error occurred.',
       requestId: req.id,
     });
   });

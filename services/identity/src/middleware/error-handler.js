@@ -23,7 +23,7 @@ function errorHandler(error, req, res, next) {
   if (error instanceof AppError) {
     return res.status(error.httpStatus).json({
       code: error.code,
-      message: error.message,
+      message: error.httpStatus >= 500 ? 'An unexpected error occurred.' : error.message,
       requestId: req.id,
     });
   }
