@@ -1,4 +1,4 @@
-const { getTestPool, resetDb } = require('./helpers/db');
+const { closeTestPool, getTestPool, resetDb } = require('./helpers/db');
 
 describe('Identity users migration', () => {
   let pool;
@@ -12,7 +12,7 @@ describe('Identity users migration', () => {
   });
 
   afterAll(async () => {
-    await pool?.end();
+    await closeTestPool();
   });
 
   it('rejects a duplicate normalized email', async () => {

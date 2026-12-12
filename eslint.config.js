@@ -15,7 +15,7 @@ module.exports = [
   },
   js.configs.recommended,
   {
-    files: ['server/**/*.js', 'server/**/*.cjs'],
+    files: ['server/**/*.js', 'server/**/*.cjs', 'services/**/*.js', 'services/**/*.cjs'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'commonjs',

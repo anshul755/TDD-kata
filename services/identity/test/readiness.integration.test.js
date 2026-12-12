@@ -1,7 +1,7 @@
 const { Pool } = require('pg');
 const request = require('supertest');
 const { createApp } = require('../src/app');
-const { getTestPool } = require('./helpers/db');
+const { closeTestPool, getTestPool } = require('./helpers/db');
 
 describe('Identity readiness', () => {
   let testPool;
@@ -11,7 +11,7 @@ describe('Identity readiness', () => {
   });
 
   afterAll(async () => {
-    await testPool?.end();
+    await closeTestPool();
   });
 
   it('returns 503 when the Identity database is unreachable', async () => {

@@ -4,8 +4,8 @@
   "private": true,
   "main": "src/server.js",
   "scripts": {
-    "migrate": "node-pg-migrate up --migrations-dir migrations --database-url-var IDENTITY_DATABASE_URL",
-    "migrate:test": "node-pg-migrate up --migrations-dir migrations --database-url-var IDENTITY_TEST_DATABASE_URL",
+    "migrate": "node scripts/migrate.js production",
+    "migrate:test": "node scripts/migrate.js test",
     "start": "node src/server.js",
     "test": "jest --runInBand",
     "test:unit": "jest --runInBand --config jest.unit.config.js",
