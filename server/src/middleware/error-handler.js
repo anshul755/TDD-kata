@@ -40,7 +40,18 @@ function errorHandler(logger) {
     let code = 'INTERNAL_ERROR';
     let message = 'An unexpected error occurred.';
 
-    if (isDatabaseUnavailable(error)) {
+    if (error?.type === 'entity.too.large' || error?.status === 413) {
+      status = 413;
+      code = 'PAYLOAD_TOO_LARGE';
+      message = 'The request body exceeds the allowed size.';
+    } else if (
+      error instanceof SyntaxError &&
+      (error.status === 400 || Object.prototype.hasOwnProperty.call(error, 'body'))
+    ) {
+      status = 400;
+      code = 'VALIDATION_ERROR';
+      message = 'Request validation failed.';
+    } else if (isDatabaseUnavailable(error)) {
       status = 503;
       code = 'SERVICE_UNAVAILABLE';
       message = 'A required service is temporarily unavailable.';
