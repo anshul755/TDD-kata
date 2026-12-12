@@ -21,4 +21,21 @@ describe('InventoryServiceClient', () => {
     await client.remove('event-1', { correlationId: 'request-1' });
     expect(fetchMock).toHaveBeenCalledWith('http://inventory:4103/internal/v1/inventory/events/event-1', expect.objectContaining({ method: 'DELETE' }));
   });
+
+  it('fetches fresh availability for a page of event ids through the internal API', async () => {
+    const items = [{ eventId: 'event-1', capacity: 20, availableSeats: 7 }];
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ items }),
+    });
+    const client = new InventoryServiceClient({ baseUrl: 'http://inventory:4103', serviceToken: 'secret' });
+    await expect(client.listAvailability(['event-1'], { correlationId: 'request-1' })).resolves.toEqual(items);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://inventory:4103/internal/v1/inventory/events?eventIds=event-1',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({ 'X-Service-Token': 'secret', 'X-Request-Id': 'request-1' }),
+      }),
+    );
+  });
 });

@@ -41,4 +41,14 @@ describe('Inventory initialization service contract', () => {
     const result = await pool.query('SELECT count(*)::int AS count FROM event_inventory');
     expect(result.rows[0].count).toBe(0);
   });
+
+  it('returns live batch availability from its database', async () => {
+    const eventId = '00000000-0000-4000-8000-000000000002';
+    await pool.query('INSERT INTO event_inventory(event_id, capacity, available_seats) VALUES($1, 12, 8)', [eventId]);
+    const read = () => request(app).get('/internal/v1/inventory/events').query({ eventIds: eventId })
+      .set('X-Service-Token', 'service-token-for-tests');
+    expect((await read()).body).toEqual({ items: [{ eventId, capacity: 12, availableSeats: 8 }] });
+    await pool.query('UPDATE event_inventory SET available_seats = 3 WHERE event_id = $1', [eventId]);
+    expect((await read()).body.items[0].availableSeats).toBe(3);
+  });
 });

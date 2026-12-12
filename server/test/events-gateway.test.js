@@ -74,3 +74,19 @@ describe('API Gateway event mutation routes', () => {
     expect(fetchImpl).toHaveBeenCalledWith('http://catalog:4102/api/events/event-id', expect.objectContaining({ method: 'DELETE' }));
   });
 });
+
+describe('API Gateway event discovery routes', () => {
+  it('forwards list and search paths with query parameters and bearer token', async () => {
+    const responseBody = { items: [], page: 1, pageSize: 20, total: 0 };
+    const fetchImpl = jest.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify(responseBody), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })));
+    const app = gateway(fetchImpl);
+    await request(app).get('/api/events').set('Authorization', 'Bearer user-token').expect(200);
+    await request(app).get('/api/events/search?name=summer%25&minPriceMinor=100')
+      .set('Authorization', 'Bearer user-token').expect(200);
+    expect(fetchImpl.mock.calls[0][0]).toBe('http://catalog:4102/api/events');
+    expect(fetchImpl.mock.calls[1][0]).toBe('http://catalog:4102/api/events/search?name=summer%25&minPriceMinor=100');
+    expect(fetchImpl.mock.calls[1][1].headers.Authorization).toBe('Bearer user-token');
+  });
+});
