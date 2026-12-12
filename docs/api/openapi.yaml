@@ -240,6 +240,8 @@ paths:
                 page: 1
                 pageSize: 20
                 total: 1
+          '400':
+            $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '429':
@@ -331,12 +333,12 @@ paths:
           schema: { type: string }
         - name: dateFrom
           in: query
-          description: Inclusive lower bound in ISO-8601 UTC.
-          schema: { type: string, format: date-time }
+          description: Inclusive lower bound; accepts an ISO date (UTC day start) or ISO-8601 datetime.
+          schema: { type: string }
         - name: dateTo
           in: query
-          description: Inclusive upper bound in ISO-8601 UTC.
-          schema: { type: string, format: date-time }
+          description: Inclusive upper bound; an ISO date includes the full UTC day, or provide an ISO-8601 datetime.
+          schema: { type: string }
         - name: minPriceMinor
           in: query
           schema: { type: integer, minimum: 0 }

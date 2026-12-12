@@ -1,3 +1,5 @@
+const { AppError } = require('../../../platform/errors');
+
 class InventoryServiceClient {
   constructor({ baseUrl, serviceToken, fetchImpl = fetch }) {
     this.baseUrl = baseUrl;
@@ -26,6 +28,17 @@ class InventoryServiceClient {
     });
   }
 
+  async listAvailability(eventIds, { correlationId } = {}) {
+    const query = new URLSearchParams({ eventIds: eventIds.join(',') });
+    const result = await this.request(`/internal/v1/inventory/events?${query}`, {
+      method: 'GET', correlationId, expectJson: true,
+    });
+    if (!Array.isArray(result.items)) {
+      throw new AppError('SERVICE_UNAVAILABLE', 'Inventory returned an invalid availability response.', 503);
+    }
+    return result.items;
+  }
+
   async request(path, { method, body, correlationId, expectJson = false }) {
     const headers = {
       Accept: 'application/json',
@@ -35,7 +48,7 @@ class InventoryServiceClient {
     if (correlationId) headers['X-Request-Id'] = correlationId;
     const response = await this.fetchImpl(new URL(path, this.baseUrl).toString(), { method, headers, body });
     if (!response.ok) {
-      throw new Error(`Inventory service returned HTTP ${response.status}.`);
+      throw new AppError('SERVICE_UNAVAILABLE', `Inventory service returned HTTP ${response.status}.`, 503);
     }
     if (expectJson) return response.json();
   }

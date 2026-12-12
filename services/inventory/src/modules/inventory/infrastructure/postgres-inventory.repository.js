@@ -32,6 +32,19 @@ class PostgresInventoryRepository {
       availableSeats: result.rows[0].available_seats,
     };
   }
+
+  async findByEventIds(client, eventIds) {
+    const result = await client.query(
+      `SELECT event_id, capacity, available_seats
+         FROM event_inventory WHERE event_id = ANY($1::uuid[])`,
+      [eventIds],
+    );
+    return result.rows.map((row) => ({
+      eventId: row.event_id,
+      capacity: row.capacity,
+      availableSeats: row.available_seats,
+    }));
+  }
 }
 
 module.exports = { PostgresInventoryRepository };

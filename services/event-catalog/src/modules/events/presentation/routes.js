@@ -4,7 +4,7 @@ const { authenticate } = require('../../../middleware/authenticate');
 const { requireRole } = require('../../../middleware/require-role');
 const { ValidationError } = require('../../../platform/errors');
 const { createEventSchema, updateEventSchema } = require('./schemas');
-const { createEventController, deleteEventController, updateEventController } = require('./controller');
+const { createEventController, deleteEventController, searchEventsController, updateEventController } = require('./controller');
 
 function validateBody(schema) {
   return (req, res, next) => {
@@ -21,9 +21,11 @@ function validateEventId(req, res, next, id) {
   return next();
 }
 
-function createEventRouter({ tokenService, createEventUseCase, updateEventUseCase, deleteEventUseCase }) {
+function createEventRouter({ tokenService, createEventUseCase, updateEventUseCase, deleteEventUseCase, searchEventsUseCase }) {
   const router = express.Router();
   router.param('id', validateEventId);
+  router.get('/', authenticate(tokenService), searchEventsController(searchEventsUseCase));
+  router.get('/search', authenticate(tokenService), searchEventsController(searchEventsUseCase));
   router.post('/', authenticate(tokenService), requireRole('admin'), validateBody(createEventSchema), createEventController(createEventUseCase));
   router.put('/:id', authenticate(tokenService), requireRole('admin'), validateBody(updateEventSchema), updateEventController(updateEventUseCase));
   router.delete('/:id', authenticate(tokenService), requireRole('admin'), deleteEventController(deleteEventUseCase));

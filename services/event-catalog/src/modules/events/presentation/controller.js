@@ -23,4 +23,11 @@ function deleteEventController(useCase) {
   };
 }
 
-module.exports = { createEventController, deleteEventController, updateEventController };
+function searchEventsController(useCase) {
+  return async (req, res, next) => {
+    try { return res.json(await useCase.execute(req.query)); }
+    catch (error) { return next(error); }
+  };
+}
+
+module.exports = { createEventController, deleteEventController, searchEventsController, updateEventController };

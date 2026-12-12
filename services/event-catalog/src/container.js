@@ -4,6 +4,8 @@ const { InventoryServiceClient } = require('./modules/events/infrastructure/inve
 const { BookingServiceClient } = require('./modules/events/infrastructure/booking-service.client');
 const { UpdateEventUseCase } = require('./modules/events/application/update-event.use-case');
 const { DeleteEventUseCase } = require('./modules/events/application/delete-event.use-case');
+const { SearchEventsUseCase } = require('./modules/events/application/search-events.use-case');
+const { EventQueryRepository } = require('./modules/events/infrastructure/event-query.repository');
 const outboxRepository = require('./modules/messaging/infrastructure/outbox.repository');
 const { TokenService } = require('./platform/token.service');
 const { systemClock } = require('./platform/clock');
@@ -11,6 +13,7 @@ const { withTransaction } = require('./platform/db');
 
 function buildContainer({ config, logger, pool, clock = systemClock, inventoryRepository, bookingRepository, tokenService, idGenerator }) {
   const eventRepository = new PostgresEventRepository();
+  const eventQueryRepository = new EventQueryRepository(pool);
   const inventoryClient = inventoryRepository || new InventoryServiceClient({
     baseUrl: config.inventoryServiceUrl,
     serviceToken: config.inventoryServiceToken,
@@ -34,6 +37,7 @@ function buildContainer({ config, logger, pool, clock = systemClock, inventoryRe
     outboxRepository, transaction, clock,
   });
   const deleteEvent = new DeleteEventUseCase({ eventRepository, outboxRepository, transaction, clock });
+  const searchEvents = new SearchEventsUseCase({ eventQueryRepository, inventoryRepository: inventoryClient, clock });
 
   return {
     config,
@@ -45,8 +49,8 @@ function buildContainer({ config, logger, pool, clock = systemClock, inventoryRe
       issuer: config.jwtIssuer,
       audience: config.jwtAudience,
     }),
-    repositories: { events: eventRepository, inventory: inventoryClient, bookings: bookingClient, outbox: outboxRepository },
-    useCases: { createEvent, updateEvent, deleteEvent },
+    repositories: { events: eventRepository, eventQueries: eventQueryRepository, inventory: inventoryClient, bookings: bookingClient, outbox: outboxRepository },
+    useCases: { createEvent, updateEvent, deleteEvent, searchEvents },
     transaction,
   };
 }

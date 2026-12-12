@@ -64,6 +64,18 @@ function createApp(container) {
     } catch (error) { return next(error); }
   });
 
+  app.get('/internal/v1/inventory/events', async (req, res, next) => {
+    const raw = req.query.eventIds;
+    const parsed = z.array(z.string().uuid()).min(1).max(100).safeParse(
+      typeof raw === 'string' ? raw.split(',') : [],
+    );
+    if (!parsed.success) return next(new AppError('VALIDATION_ERROR', 'Event ids must be 1 to 100 UUIDs.', 400));
+    try {
+      const items = await container.transaction((client) => container.inventoryRepository.findByEventIds(client, parsed.data));
+      return res.json({ items });
+    } catch (error) { return next(error); }
+  });
+
   app.use((req, res, next) => next(new AppError('NOT_FOUND', 'Route was not found.', 404)));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
