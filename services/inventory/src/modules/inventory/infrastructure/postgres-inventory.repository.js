@@ -22,6 +22,16 @@ class PostgresInventoryRepository {
   async remove(client, eventId) {
     return client.query('DELETE FROM event_inventory WHERE event_id = $1', [eventId]);
   }
+
+  async findByEventId(client, eventId) {
+    const result = await client.query(
+      'SELECT capacity, available_seats FROM event_inventory WHERE event_id = $1', [eventId],
+    );
+    return result.rows[0] && {
+      capacity: result.rows[0].capacity,
+      availableSeats: result.rows[0].available_seats,
+    };
+  }
 }
 
 module.exports = { PostgresInventoryRepository };

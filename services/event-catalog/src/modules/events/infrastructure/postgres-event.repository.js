@@ -1,4 +1,4 @@
-const { EventCodeTakenError } = require('../domain/errors');
+const { EventCodeTakenError, EventNotFoundError } = require('../domain/errors');
 
 class PostgresEventRepository {
   async insert(client, event) {
@@ -27,6 +27,53 @@ class PostgresEventRepository {
       if (error.code === '23505') throw new EventCodeTakenError();
       throw error;
     }
+  }
+
+  async findByIdForUpdate(client, id) {
+    const result = await client.query(
+      `SELECT id, event_code, name, description, venue, category, starts_at,
+              unit_price_minor, currency, status
+         FROM events WHERE id = $1 AND status = 'active' FOR UPDATE`, [id],
+    );
+    if (!result.rowCount) throw new EventNotFoundError();
+    const row = result.rows[0];
+    return {
+      id: row.id,
+      eventCode: row.event_code,
+      name: row.name,
+      description: row.description,
+      venue: row.venue,
+      category: row.category,
+      startsAt: row.starts_at.toISOString(),
+      unitPriceMinor: Number(row.unit_price_minor),
+      currency: row.currency,
+      status: row.status,
+    };
+  }
+
+  async update(client, event) {
+    try {
+      const result = await client.query(
+        `UPDATE events SET event_code=$2, name=$3, description=$4, venue=$5, category=$6,
+                starts_at=$7, unit_price_minor=$8, updated_at=now()
+          WHERE id=$1 AND status='active'
+          RETURNING id, event_code, name, description, venue, category, starts_at,
+                    unit_price_minor, currency, status`,
+        [event.id, event.eventCode, event.name, event.description, event.venue, event.category, event.startsAt, event.unitPriceMinor],
+      );
+      if (!result.rowCount) throw new EventNotFoundError();
+      return this.toDto(result.rows[0], event.capacity);
+    } catch (error) {
+      if (error.code === '23505') throw new EventCodeTakenError();
+      throw error;
+    }
+  }
+
+  async softDelete(client, id) {
+    const result = await client.query(
+      `UPDATE events SET status='deleted', updated_at=now() WHERE id=$1 AND status='active'`, [id],
+    );
+    if (!result.rowCount) throw new EventNotFoundError();
   }
 
   toDto(row, capacity) {

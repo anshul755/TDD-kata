@@ -6,4 +6,12 @@ class EventCodeTakenError extends AppError {
   }
 }
 
-module.exports = { EventCodeTakenError };
+class EventNotFoundError extends AppError {
+  constructor() { super('EVENT_NOT_FOUND', 'Event was not found.', 404); }
+}
+
+class EventHasBookingsError extends AppError {
+  constructor() { super('EVENT_HAS_BOOKINGS', 'Start time cannot change after confirmed bookings exist.', 409); }
+}
+
+module.exports = { EventCodeTakenError, EventHasBookingsError, EventNotFoundError };

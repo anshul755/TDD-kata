@@ -1,18 +1,25 @@
 const { CreateEventUseCase } = require('./modules/events/application/create-event.use-case');
 const { PostgresEventRepository } = require('./modules/events/infrastructure/postgres-event.repository');
 const { InventoryServiceClient } = require('./modules/events/infrastructure/inventory-service.client');
+const { BookingServiceClient } = require('./modules/events/infrastructure/booking-service.client');
+const { UpdateEventUseCase } = require('./modules/events/application/update-event.use-case');
+const { DeleteEventUseCase } = require('./modules/events/application/delete-event.use-case');
 const outboxRepository = require('./modules/messaging/infrastructure/outbox.repository');
 const { TokenService } = require('./platform/token.service');
 const { systemClock } = require('./platform/clock');
 const { withTransaction } = require('./platform/db');
 
-function buildContainer({ config, logger, pool, clock = systemClock, inventoryRepository, tokenService, idGenerator }) {
+function buildContainer({ config, logger, pool, clock = systemClock, inventoryRepository, bookingRepository, tokenService, idGenerator }) {
   const eventRepository = new PostgresEventRepository();
   const inventoryClient = inventoryRepository || new InventoryServiceClient({
     baseUrl: config.inventoryServiceUrl,
     serviceToken: config.inventoryServiceToken,
   });
   const transaction = (callback) => withTransaction(pool, callback);
+  const bookingClient = bookingRepository || new BookingServiceClient({
+    baseUrl: config.bookingServiceUrl || 'http://localhost:4104',
+    serviceToken: config.bookingServiceToken || config.inventoryServiceToken,
+  });
   const createEvent = new CreateEventUseCase({
     eventRepository,
     inventoryRepository: inventoryClient,
@@ -22,6 +29,11 @@ function buildContainer({ config, logger, pool, clock = systemClock, inventoryRe
     idGenerator,
     logger,
   });
+  const updateEvent = new UpdateEventUseCase({
+    eventRepository, bookingRepository: bookingClient, inventoryRepository: inventoryClient,
+    outboxRepository, transaction, clock,
+  });
+  const deleteEvent = new DeleteEventUseCase({ eventRepository, outboxRepository, transaction, clock });
 
   return {
     config,
@@ -33,8 +45,8 @@ function buildContainer({ config, logger, pool, clock = systemClock, inventoryRe
       issuer: config.jwtIssuer,
       audience: config.jwtAudience,
     }),
-    repositories: { events: eventRepository, inventory: inventoryClient, outbox: outboxRepository },
-    useCases: { createEvent },
+    repositories: { events: eventRepository, inventory: inventoryClient, bookings: bookingClient, outbox: outboxRepository },
+    useCases: { createEvent, updateEvent, deleteEvent },
     transaction,
   };
 }

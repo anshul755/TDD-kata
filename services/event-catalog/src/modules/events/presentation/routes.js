@@ -1,9 +1,10 @@
 const express = require('express');
+const { z } = require('zod');
 const { authenticate } = require('../../../middleware/authenticate');
 const { requireRole } = require('../../../middleware/require-role');
 const { ValidationError } = require('../../../platform/errors');
-const { createEventSchema } = require('./schemas');
-const { createEventController } = require('./controller');
+const { createEventSchema, updateEventSchema } = require('./schemas');
+const { createEventController, deleteEventController, updateEventController } = require('./controller');
 
 function validateBody(schema) {
   return (req, res, next) => {
@@ -14,9 +15,18 @@ function validateBody(schema) {
   };
 }
 
-function createEventRouter({ tokenService, createEventUseCase }) {
+function validateEventId(req, res, next, id) {
+  const parsed = z.string().uuid().safeParse(id);
+  if (!parsed.success) return next(new ValidationError('Event id must be a UUID.', parsed.error.issues));
+  return next();
+}
+
+function createEventRouter({ tokenService, createEventUseCase, updateEventUseCase, deleteEventUseCase }) {
   const router = express.Router();
+  router.param('id', validateEventId);
   router.post('/', authenticate(tokenService), requireRole('admin'), validateBody(createEventSchema), createEventController(createEventUseCase));
+  router.put('/:id', authenticate(tokenService), requireRole('admin'), validateBody(updateEventSchema), updateEventController(updateEventUseCase));
+  router.delete('/:id', authenticate(tokenService), requireRole('admin'), deleteEventController(deleteEventUseCase));
   return router;
 }
 

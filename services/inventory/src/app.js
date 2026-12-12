@@ -54,6 +54,16 @@ function createApp(container) {
     }
   });
 
+  app.get('/internal/v1/inventory/events/:eventId', async (req, res, next) => {
+    const eventId = z.string().uuid().safeParse(req.params.eventId);
+    if (!eventId.success) return next(new AppError('VALIDATION_ERROR', 'Event id must be a UUID.', 400));
+    try {
+      const inventory = await container.transaction((client) => container.inventoryRepository.findByEventId(client, eventId.data));
+      if (!inventory) return next(new AppError('EVENT_NOT_FOUND', 'Inventory was not found.', 404));
+      return res.json(inventory);
+    } catch (error) { return next(error); }
+  });
+
   app.use((req, res, next) => next(new AppError('NOT_FOUND', 'Route was not found.', 404)));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);

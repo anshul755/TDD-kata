@@ -384,7 +384,7 @@ paths:
       operationId: updateEvent
       tags: [Events]
       summary: Partially update an event (admin)
-      description: Metadata updates go to Event Catalog; capacity updates are applied by Inventory.
+      description: Event Catalog updates metadata; price changes affect future bookings only. Capacity cannot be changed here.
       security:
         - BearerAuth: []
       requestBody:
@@ -395,7 +395,6 @@ paths:
               $ref: '#/components/schemas/UpdateEventRequest'
             example:
               name: Summer Sounds 2027
-              capacity: 550
       responses:
         '200':
           description: Updated event snapshot.
@@ -412,7 +411,7 @@ paths:
                 startsAt: '2027-06-15T18:00:00Z'
                 unitPriceMinor: 150000
                 currency: INR
-                capacity: 550
+                capacity: 500
                 availableSeats: 470
                 status: active
         '400':
@@ -424,7 +423,7 @@ paths:
         '404':
           $ref: '#/components/responses/EventNotFound'
         '409':
-          description: Event code conflict or update violates booking/inventory constraints.
+          description: Event code conflict or the start time cannot change after confirmed bookings exist.
           content:
             application/json:
               schema:
@@ -434,11 +433,6 @@ paths:
                   value:
                     code: EVENT_CODE_TAKEN
                     message: An event with this code already exists.
-                    requestId: req-123
-                capacityBelowSold:
-                  value:
-                    code: CAPACITY_BELOW_SOLD
-                    message: Capacity cannot be lower than tickets already sold.
                     requestId: req-123
                 eventHasBookings:
                   value:
@@ -455,7 +449,7 @@ paths:
       operationId: deleteEvent
       tags: [Events]
       summary: Soft-delete an event (admin)
-      description: Event Catalog marks the event deleted; inventory history is retained.
+      description: Event Catalog marks the event deleted; booking and inventory history are retained.
       security:
         - BearerAuth: []
       responses:
@@ -1080,9 +1074,6 @@ components:
           type: integer
           format: int64
           minimum: 0
-        capacity:
-          type: integer
-          minimum: 1
     LiveHealth:
       type: object
       required: [status]

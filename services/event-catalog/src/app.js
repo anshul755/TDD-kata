@@ -11,6 +11,8 @@ function createApp(container) {
   app.use('/api/events', createEventRouter({
     tokenService: container.tokenService,
     createEventUseCase: container.useCases.createEvent,
+    updateEventUseCase: container.useCases.updateEvent,
+    deleteEventUseCase: container.useCases.deleteEvent,
   }));
   app.use((req, res, next) => next(new AppError('NOT_FOUND', 'Route was not found.', 404)));
   app.use((error, req, res, next) => {
