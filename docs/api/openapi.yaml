@@ -1,0 +1,1198 @@
+openapi: 3.0.3
+info:
+  title: Event Ticket Booking Public API
+  version: 1.0.0
+  description: |
+    Public REST contract exposed by the API Gateway. The gateway authenticates requests and routes
+    them to the owning microservice; it does not own service business rules or query service
+    databases. Identity owns authentication and users, Event Catalog owns event metadata, Inventory
+    owns capacity and availability, and Booking owns bookings and reservation orchestration.
+
+    All timestamps are ISO-8601 UTC. Money values are integer paise and use INR. Every error body
+    has the form `{ code, message, requestId }`.
+
+    Pagination defaults to `page=1` and `pageSize=20`; `pageSize` is limited to 100.
+
+    ### Error codes
+
+    | HTTP | Code | Meaning |
+    | --- | --- | --- |
+    | 400 | `VALIDATION_ERROR` | Request fields or query parameters are invalid. |
+    | 401 | `UNAUTHENTICATED` | Bearer token is missing, invalid, or expired. |
+    | 401 | `INVALID_CREDENTIALS` | Email/password pair is invalid. |
+    | 403 | `FORBIDDEN` | Authenticated principal lacks the required role. |
+    | 403 | `NOT_BOOKING_OWNER` | Booking belongs to another user. |
+    | 404 | `NOT_FOUND` | Requested resource does not exist. |
+    | 404 | `EVENT_NOT_FOUND` | Event does not exist or is not available. |
+    | 404 | `BOOKING_NOT_FOUND` | Booking does not exist or is not visible to the caller. |
+    | 409 | `EMAIL_TAKEN` | Normalized email is already registered. |
+    | 409 | `EVENT_CODE_TAKEN` | Event code is already in use. |
+    | 409 | `CAPACITY_BELOW_SOLD` | Requested capacity is lower than tickets already sold. |
+    | 409 | `EVENT_HAS_BOOKINGS` | Event start time cannot change after bookings exist. |
+    | 409 | `INSUFFICIENT_SEATS` | Requested inventory is unavailable. |
+    | 409 | `EVENT_STARTED` | Operation is not allowed after the event starts. |
+    | 409 | `IDEMPOTENCY_CONFLICT` | Idempotency key was reused with a different request. |
+    | 409 | `ALREADY_CANCELLED` | Booking is already cancelled. |
+    | 429 | `RATE_LIMITED` | Request rate limit was exceeded. |
+    | 500 | `INTERNAL_ERROR` | Unexpected server failure. |
+    | 503 | `SERVICE_UNAVAILABLE` | Required service or dependency is unavailable. |
+servers:
+  - url: http://localhost:4000
+    description: Local API Gateway
+tags:
+  - name: Identity
+    description: Requests routed by the gateway to the Identity service.
+  - name: Events
+    description: Public event operations routed to Event Catalog and, for inventory operations, Inventory.
+  - name: Bookings
+    description: Booking history and lifecycle operations routed to Booking.
+  - name: Health
+    description: API Gateway process health; readiness does not assert downstream service health.
+paths:
+  /api/auth/register:
+    post:
+      operationId: registerCustomer
+      tags: [Identity]
+      summary: Register a customer account
+      description: Public registration always creates a customer. The request never accepts a role.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              name: Asha Rao
+              email: asha@example.com
+              password: StrongPass123!
+      responses:
+        '201':
+          description: Customer account created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+              example:
+                user:
+                  id: 7d4f74d4-856d-4e30-99ae-f4b644450002
+                  name: Asha Rao
+                  email: asha@example.com
+                  role: customer
+                  mustChangePassword: false
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email is already registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                emailTaken:
+                  value:
+                    code: EMAIL_TAKEN
+                    message: An account with this email already exists.
+                    requestId: req-123
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/auth/login:
+    post:
+      operationId: login
+      tags: [Identity]
+      summary: Log in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: asha@example.com
+              password: StrongPass123!
+      responses:
+        '200':
+          description: Access token issued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+              example:
+                accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example
+                tokenType: Bearer
+                expiresIn: 30m
+                user:
+                  id: 7d4f74d4-856d-4e30-99ae-f4b644450002
+                  name: Asha Rao
+                  email: asha@example.com
+                  role: customer
+                  mustChangePassword: false
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Credentials are invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVALID_CREDENTIALS
+                message: Email or password is incorrect.
+                requestId: req-123
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/auth/change-password:
+    post:
+      operationId: changePassword
+      tags: [Identity]
+      summary: Change the authenticated user's password
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+            example:
+              currentPassword: CurrentPass123!
+              newPassword: BetterPass456!
+      responses:
+        '204':
+          description: Password changed; no response body.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Current password is incorrect or password change is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Current password is incorrect.
+                requestId: req-123
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/events:
+    get:
+      operationId: listUpcomingEvents
+      tags: [Events]
+      summary: List upcoming active events
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Paginated upcoming active events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+              example:
+                items:
+                  - id: 12dc36a0-2ca5-437e-b6c3-b2bba6472c32
+                    eventCode: SUMMER26
+                    name: Summer Sounds
+                    description: An outdoor music festival.
+                    venue: Central Grounds
+                    category: Music
+                    startsAt: '2027-06-15T18:00:00Z'
+                    unitPriceMinor: 150000
+                    currency: INR
+                    capacity: 500
+                    availableSeats: 420
+                    status: active
+                page: 1
+                pageSize: 20
+                total: 1
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      operationId: createEvent
+      tags: [Events]
+      summary: Create an event (admin)
+      description: Event Catalog owns metadata and uniqueness; Inventory initializes capacity.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEventRequest'
+            example:
+              eventCode: SUMMER26
+              name: Summer Sounds
+              description: An outdoor music festival.
+              venue: Central Grounds
+              category: Music
+              startsAt: '2027-06-15T18:00:00Z'
+              unitPriceMinor: 150000
+              capacity: 500
+      responses:
+        '201':
+          description: Event created with inventory initialized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+              example:
+                id: 12dc36a0-2ca5-437e-b6c3-b2bba6472c32
+                eventCode: SUMMER26
+                name: Summer Sounds
+                description: An outdoor music festival.
+                venue: Central Grounds
+                category: Music
+                startsAt: '2027-06-15T18:00:00Z'
+                unitPriceMinor: 150000
+                currency: INR
+                capacity: 500
+                availableSeats: 500
+                status: active
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Event code is already in use.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: EVENT_CODE_TAKEN
+                message: An event with this code already exists.
+                requestId: req-123
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/events/search:
+    get:
+      operationId: searchEvents
+      tags: [Events]
+      summary: Search upcoming active events
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: query
+          schema: { type: string }
+        - name: venue
+          in: query
+          schema: { type: string }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: dateFrom
+          in: query
+          description: Inclusive lower bound in ISO-8601 UTC.
+          schema: { type: string, format: date-time }
+        - name: dateTo
+          in: query
+          description: Inclusive upper bound in ISO-8601 UTC.
+          schema: { type: string, format: date-time }
+        - name: minPriceMinor
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: maxPriceMinor
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [startsAt, price]
+        - name: order
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Matching upcoming active events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+              example:
+                items: []
+                page: 1
+                pageSize: 20
+                total: 0
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/events/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    put:
+      operationId: updateEvent
+      tags: [Events]
+      summary: Partially update an event (admin)
+      description: Metadata updates go to Event Catalog; capacity updates are applied by Inventory.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEventRequest'
+            example:
+              name: Summer Sounds 2027
+              capacity: 550
+      responses:
+        '200':
+          description: Updated event snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+              example:
+                id: 12dc36a0-2ca5-437e-b6c3-b2bba6472c32
+                eventCode: SUMMER26
+                name: Summer Sounds 2027
+                venue: Central Grounds
+                category: Music
+                startsAt: '2027-06-15T18:00:00Z'
+                unitPriceMinor: 150000
+                currency: INR
+                capacity: 550
+                availableSeats: 470
+                status: active
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/EventNotFound'
+        '409':
+          description: Event code conflict or update violates booking/inventory constraints.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                codeTaken:
+                  value:
+                    code: EVENT_CODE_TAKEN
+                    message: An event with this code already exists.
+                    requestId: req-123
+                capacityBelowSold:
+                  value:
+                    code: CAPACITY_BELOW_SOLD
+                    message: Capacity cannot be lower than tickets already sold.
+                    requestId: req-123
+                eventHasBookings:
+                  value:
+                    code: EVENT_HAS_BOOKINGS
+                    message: Start time cannot change after bookings exist.
+                    requestId: req-123
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      operationId: deleteEvent
+      tags: [Events]
+      summary: Soft-delete an event (admin)
+      description: Event Catalog marks the event deleted; inventory history is retained.
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Event soft-deleted; no response body.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/EventNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/events/{id}/add-seats:
+    post:
+      operationId: addEventSeats
+      tags: [Events]
+      summary: Add seats to an event (admin)
+      description: Inventory owns the capacity and availability mutation.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [seats]
+              properties:
+                seats:
+                  type: integer
+                  minimum: 1
+            example:
+              seats: 50
+      responses:
+        '200':
+          description: Event and updated inventory snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+              example:
+                id: 12dc36a0-2ca5-437e-b6c3-b2bba6472c32
+                eventCode: SUMMER26
+                name: Summer Sounds
+                venue: Central Grounds
+                category: Music
+                startsAt: '2027-06-15T18:00:00Z'
+                unitPriceMinor: 150000
+                currency: INR
+                capacity: 550
+                availableSeats: 470
+                status: active
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/EventNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/events/{id}/book:
+    post:
+      operationId: bookEventTickets
+      tags: [Bookings]
+      summary: Book tickets
+      description: Booking coordinates with Inventory through an idempotent reservation saga.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Stable key used to safely retry this booking command.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          example: 6445b0c8-8be5-4c2a-8d45-bbe95f6f423d
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tickets]
+              properties:
+                tickets:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+            example:
+              tickets: 2
+      responses:
+        '201':
+          description: Booking confirmed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              example:
+                id: e88b361c-d796-4bc1-96f8-bec1c7cf3470
+                eventId: 12dc36a0-2ca5-437e-b6c3-b2bba6472c32
+                eventName: Summer Sounds
+                eventCode: SUMMER26
+                startsAt: '2027-06-15T18:00:00Z'
+                tickets: 2
+                unitPriceMinor: 150000
+                totalPriceMinor: 300000
+                currency: INR
+                bookedAt: '2027-01-02T10:30:00Z'
+                status: confirmed
+                cancelledAt: null
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/EventNotFound'
+        '409':
+          description: Booking cannot be completed or the idempotency key conflicts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                insufficientSeats:
+                  value:
+                    code: INSUFFICIENT_SEATS
+                    message: Not enough seats are available.
+                    requestId: req-123
+                eventStarted:
+                  value:
+                    code: EVENT_STARTED
+                    message: Tickets cannot be booked after the event starts.
+                    requestId: req-123
+                idempotencyConflict:
+                  value:
+                    code: IDEMPOTENCY_CONFLICT
+                    message: Idempotency key was already used for a different request.
+                    requestId: req-123
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/bookings/me:
+    get:
+      operationId: listMyBookings
+      tags: [Bookings]
+      summary: List the authenticated user's bookings
+      description: Results are ordered newest first.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User's bookings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Booking'
+              example:
+                items:
+                  - id: e88b361c-d796-4bc1-96f8-bec1c7cf3470
+                    eventId: 12dc36a0-2ca5-437e-b6c3-b2bba6472c32
+                    eventName: Summer Sounds
+                    eventCode: SUMMER26
+                    startsAt: '2027-06-15T18:00:00Z'
+                    tickets: 2
+                    unitPriceMinor: 150000
+                    totalPriceMinor: 300000
+                    currency: INR
+                    bookedAt: '2027-01-02T10:30:00Z'
+                    status: confirmed
+                    cancelledAt: null
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/bookings/{id}/cancel:
+    post:
+      operationId: cancelBooking
+      tags: [Bookings]
+      summary: Cancel a booking
+      description: Booking coordinates an idempotent Inventory release; only its owner may cancel.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Booking cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              example:
+                id: e88b361c-d796-4bc1-96f8-bec1c7cf3470
+                eventId: 12dc36a0-2ca5-437e-b6c3-b2bba6472c32
+                eventName: Summer Sounds
+                eventCode: SUMMER26
+                startsAt: '2027-06-15T18:00:00Z'
+                tickets: 2
+                unitPriceMinor: 150000
+                totalPriceMinor: 300000
+                currency: INR
+                bookedAt: '2027-01-02T10:30:00Z'
+                status: cancelled
+                cancelledAt: '2027-01-03T08:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Caller does not own the booking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: NOT_BOOKING_OWNER
+                message: You cannot cancel another user's booking.
+                requestId: req-123
+        '404':
+          $ref: '#/components/responses/BookingNotFound'
+        '409':
+          description: Event has started or booking is already cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                eventStarted:
+                  value:
+                    code: EVENT_STARTED
+                    message: A booking cannot be cancelled after the event starts.
+                    requestId: req-123
+                alreadyCancelled:
+                  value:
+                    code: ALREADY_CANCELLED
+                    message: Booking is already cancelled.
+                    requestId: req-123
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /health/live:
+    get:
+      operationId: checkGatewayLiveness
+      tags: [Health]
+      summary: Check API Gateway liveness
+      security: []
+      responses:
+        '200':
+          description: Gateway process is live.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveHealth'
+              example:
+                status: ok
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /health/ready:
+    get:
+      operationId: checkGatewayReadiness
+      tags: [Health]
+      summary: Check API Gateway readiness
+      description: Checks the gateway's own required dependencies; it does not aggregate downstream health.
+      security: []
+      responses:
+        '200':
+          description: Gateway is ready to accept requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyHealth'
+              example:
+                status: ok
+                checks:
+                  - name: gateway
+                    status: ok
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: Gateway is not ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnavailableHealth'
+              example:
+                status: unavailable
+                checks:
+                  - name: gateway
+                    status: failed
+                    message: Required gateway dependency is unavailable.
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: One-based page number.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      description: Number of items per page (maximum 100).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message, requestId]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, role, mustChangePassword]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [customer, admin]
+        mustChangePassword:
+          type: boolean
+    Event:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - eventCode
+        - name
+        - venue
+        - category
+        - startsAt
+        - unitPriceMinor
+        - currency
+        - capacity
+        - availableSeats
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventCode:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        venue:
+          type: string
+        category:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC timestamp.
+        unitPriceMinor:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Price in integer paise.
+        currency:
+          type: string
+          enum: [INR]
+        capacity:
+          type: integer
+          minimum: 0
+        availableSeats:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [active, deleted]
+    Booking:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - eventId
+        - eventName
+        - eventCode
+        - startsAt
+        - tickets
+        - unitPriceMinor
+        - totalPriceMinor
+        - currency
+        - bookedAt
+        - status
+        - cancelledAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        eventName:
+          type: string
+        eventCode:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC timestamp.
+        tickets:
+          type: integer
+          minimum: 1
+          maximum: 10
+        unitPriceMinor:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPriceMinor:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+          enum: [INR]
+        bookedAt:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC timestamp.
+        status:
+          type: string
+          enum: [confirmed, cancelled]
+        cancelledAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: ISO-8601 UTC timestamp, or null while confirmed.
+    Page:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: {}
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+    EventPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Event'
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+    LoginResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn, user]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresIn:
+          type: string
+          example: 30m
+        user:
+          $ref: '#/components/schemas/User'
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+        newPassword:
+          type: string
+          minLength: 8
+    CreateEventRequest:
+      type: object
+      additionalProperties: false
+      required: [eventCode, name, venue, category, startsAt, unitPriceMinor, capacity]
+      properties:
+        eventCode:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        venue:
+          type: string
+          minLength: 1
+        category:
+          type: string
+          minLength: 1
+        startsAt:
+          type: string
+          format: date-time
+        unitPriceMinor:
+          type: integer
+          format: int64
+          minimum: 0
+        capacity:
+          type: integer
+          minimum: 1
+    UpdateEventRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        eventCode:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          nullable: true
+        venue:
+          type: string
+          minLength: 1
+        category:
+          type: string
+          minLength: 1
+        startsAt:
+          type: string
+          format: date-time
+        unitPriceMinor:
+          type: integer
+          format: int64
+          minimum: 0
+        capacity:
+          type: integer
+          minimum: 1
+    LiveHealth:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+    ReadyHealth:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthCheck'
+    UnavailableHealth:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [unavailable]
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthCheck'
+    HealthCheck:
+      type: object
+      required: [name, status]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          enum: [ok, failed]
+        message:
+          type: string
+  responses:
+    ValidationError:
+      description: Request validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: VALIDATION_ERROR
+            message: Request fields are invalid.
+            requestId: req-123
+    Unauthenticated:
+      description: Bearer token is missing, invalid, or expired.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: UNAUTHENTICATED
+            message: A valid bearer token is required.
+            requestId: req-123
+    Forbidden:
+      description: Authenticated user does not have the required role.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: FORBIDDEN
+            message: Administrator access is required.
+            requestId: req-123
+    EventNotFound:
+      description: Event does not exist or is unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: EVENT_NOT_FOUND
+            message: Event was not found.
+            requestId: req-123
+    BookingNotFound:
+      description: Booking does not exist or is not visible to the caller.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: BOOKING_NOT_FOUND
+            message: Booking was not found.
+            requestId: req-123
+    RateLimited:
+      description: Request rate limit was exceeded.
+      headers:
+        Retry-After:
+          description: Seconds until the client may retry.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: RATE_LIMITED
+            message: Too many requests. Try again later.
+            requestId: req-123
+    InternalError:
+      description: Unexpected server failure; implementation details are not exposed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INTERNAL_ERROR
+            message: An unexpected error occurred.
+            requestId: req-123
+    ServiceUnavailable:
+      description: A required downstream service or dependency is unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: SERVICE_UNAVAILABLE
+            message: A required service is temporarily unavailable.
+            requestId: req-123
