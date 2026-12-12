@@ -10,7 +10,7 @@ class RegisterUserUseCase {
     this.passwordHasher = passwordHasher;
   }
 
-  async execute({ name, email, password }) {
+  async execute({ name, email, password, correlationId }) {
     const normalizedName = UserName.create(name);
     const normalizedEmail = Email.create(email);
     assertPasswordPolicy(password);
@@ -25,7 +25,9 @@ class RegisterUserUseCase {
       passwordHash,
     });
 
-    return this.userRepository.create(user);
+    return correlationId
+      ? this.userRepository.create(user, { correlationId })
+      : this.userRepository.create(user);
   }
 }
 

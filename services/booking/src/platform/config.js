@@ -15,10 +15,24 @@ const schema = z.object({
   KAFKA_BROKERS: z.string().optional().default(''),
 });
 
+const workerSchema = z.object({
+  BOOKING_DATABASE_URL: z.string().url(),
+  KAFKA_BROKERS: z
+    .string()
+    .min(1)
+    .refine((value) => value.split(',').some((broker) => broker.trim()), {
+      message: 'must contain at least one broker address',
+    }),
+  WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(4001),
+  LOG_LEVEL: z.string().default('info'),
+});
+
 function loadConfig(env = process.env) {
   const parsed = schema.safeParse(env);
   if (!parsed.success) {
-    const details = parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
+    const details = parsed.error.issues
+      .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+      .join('; ');
     throw new Error(`Booking configuration is invalid: ${details}`);
   }
   const value = parsed.data;
@@ -38,4 +52,20 @@ function loadConfig(env = process.env) {
   });
 }
 
-module.exports = { loadConfig };
+function loadWorkerConfig(env = process.env) {
+  const parsed = workerSchema.safeParse(env);
+  if (!parsed.success) {
+    const details = parsed.error.issues
+      .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+      .join('; ');
+    throw new Error(`Booking worker configuration is invalid: ${details}`);
+  }
+  return Object.freeze({
+    databaseUrl: parsed.data.BOOKING_DATABASE_URL,
+    kafkaBrokers: parsed.data.KAFKA_BROKERS,
+    workerHealthPort: parsed.data.WORKER_HEALTH_PORT,
+    logLevel: parsed.data.LOG_LEVEL,
+  });
+}
+
+module.exports = { loadConfig, loadWorkerConfig };

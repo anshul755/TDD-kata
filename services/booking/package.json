@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "main": "src/server.js",
-  "scripts": { "start": "node src/server.js", "migrate": "node scripts/migrate.js production", "migrate:test": "node scripts/migrate.js test", "test": "jest --runInBand" },
-  "dependencies": { "dotenv": "^16.6.1", "express": "^5.1.0", "kafkajs": "^2.2.4", "node-pg-migrate": "^9.0.1", "pg": "^8.23.1", "zod": "^4.6.7" },
+  "scripts": { "start": "node src/server.js", "worker": "node src/worker.js", "migrate": "node scripts/migrate.js production", "migrate:test": "node scripts/migrate.js test", "test": "jest --runInBand" },
+  "dependencies": { "dotenv": "^16.6.1", "express": "^5.1.0", "kafkajs": "^2.2.4", "node-pg-migrate": "^9.0.1", "pg": "^8.23.1", "pino": "^9.6.0", "zod": "^4.6.7" },
   "devDependencies": { "jest": "^30.0.5", "supertest": "^7.1.4" },
   "jest": { "testEnvironment": "node", "testMatch": ["<rootDir>/test/**/*.test.js"], "globalSetup": "<rootDir>/test/global-setup.js" }
 }

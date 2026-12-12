@@ -15,7 +15,7 @@ function createAuthController({ registerUserUseCase, loginUseCase, changePasswor
     register: async (req, res, next) => {
       try {
         const command = registerUserSchema.parse(req.body);
-        const user = await registerUserUseCase.execute(command);
+        const user = await registerUserUseCase.execute({ ...command, correlationId: req.id });
         res.status(201).json({
           user: {
             ...toPublicUser(user),

@@ -26,6 +26,7 @@ function createConsumerRunner({
   sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
   random = Math.random,
   maxDelayMs = 30_000,
+  manageProducerLifecycle = true,
 }) {
   if (
     !name ||
@@ -49,7 +50,15 @@ function createConsumerRunner({
     await consumer.commitOffsets([{ topic, partition, offset: (BigInt(offset) + 1n).toString() }]);
   }
 
-  async function publishDeadLetter({ topic, message, error, attempts }) {
+  async function publishDeadLetter({
+    topic,
+    message,
+    error,
+    attempts,
+    envelope,
+    eventId,
+    correlationId,
+  }) {
     await producer.send({
       topic: deadLetterTopic(topic),
       messages: [
@@ -66,6 +75,16 @@ function createConsumerRunner({
         },
       ],
     });
+    logger?.warn?.(
+      {
+        consumerName: name,
+        topic: deadLetterTopic(topic),
+        eventId: eventId || envelope?.eventId || null,
+        correlationId: correlationId || envelope?.correlationId || null,
+        attempts,
+      },
+      'Kafka record published to DLQ',
+    );
   }
 
   async function processTransaction(envelope) {
@@ -107,16 +126,21 @@ function createConsumerRunner({
 
   async function handleMessage({ topic, partition, message }) {
     let envelope;
+    let candidate;
     try {
       const raw = message.value?.toString();
-      envelope = eventEnvelopeSchema.parse(JSON.parse(raw));
+      candidate = JSON.parse(raw);
+      envelope = eventEnvelopeSchema.parse(candidate);
     } catch (error) {
-      await publishDeadLetter({ topic, message, error, attempts: 0 });
+      await publishDeadLetter({
+        topic,
+        message,
+        error,
+        attempts: 0,
+        eventId: candidate?.eventId,
+        correlationId: candidate?.correlationId,
+      });
       await commitOffset(topic, partition, message.offset);
-      logger?.warn?.(
-        { consumerName: name, topic, error: error.message },
-        'Invalid Kafka envelope sent to DLQ',
-      );
       return;
     }
 
@@ -134,6 +158,17 @@ function createConsumerRunner({
         return;
       } catch (error) {
         lastError = error;
+        logger?.warn?.(
+          {
+            consumerName: name,
+            topic,
+            eventId: envelope.eventId,
+            correlationId: envelope.correlationId,
+            attempt,
+            error,
+          },
+          'Kafka consumer handler failed',
+        );
         if (attempt < maxAttempts) {
           const baseDelay = Math.min(maxDelayMs, baseDelayMs * 2 ** Math.min(attempt - 1, 20));
           const delay = Math.max(0, Math.floor(baseDelay * (0.5 + random())));
@@ -142,10 +177,17 @@ function createConsumerRunner({
       }
     }
 
-    await publishDeadLetter({ topic, message, error: lastError, attempts: maxAttempts });
+    await publishDeadLetter({ topic, message, error: lastError, attempts: maxAttempts, envelope });
     await commitOffset(topic, partition, message.offset);
     logger?.error?.(
-      { consumerName: name, topic, attempts: maxAttempts, error: lastError },
+      {
+        consumerName: name,
+        topic,
+        eventId: envelope.eventId,
+        correlationId: envelope.correlationId,
+        attempts: maxAttempts,
+        error: lastError,
+      },
       'Kafka record sent to DLQ',
     );
   }
@@ -164,7 +206,8 @@ function createConsumerRunner({
     async start() {
       if (started || stopping) return;
       await consumer.connect();
-      if (typeof producer.connect === 'function') await producer.connect();
+      if (manageProducerLifecycle && typeof producer.connect === 'function')
+        await producer.connect();
       for (const topic of topics) await consumer.subscribe({ topic, fromBeginning: false });
       started = true;
       await consumer.run({ autoCommit: false, eachMessage: trackMessage });
@@ -175,7 +218,8 @@ function createConsumerRunner({
       if (started) await consumer.stop();
       await Promise.allSettled([...activeHandlers]);
       await consumer.disconnect();
-      if (typeof producer.disconnect === 'function') await producer.disconnect();
+      if (manageProducerLifecycle && typeof producer.disconnect === 'function')
+        await producer.disconnect();
       started = false;
     },
   };
