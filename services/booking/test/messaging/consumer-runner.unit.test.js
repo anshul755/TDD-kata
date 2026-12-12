@@ -1,5 +1,7 @@
 const { describe, expect, it } = require('@jest/globals');
-const { createConsumerRunner } = require('../../src/modules/messaging/infrastructure/consumer-runner');
+const {
+  createConsumerRunner,
+} = require('../../src/modules/messaging/infrastructure/consumer-runner');
 
 const event = {
   eventId: 'e0000000-0000-4000-8000-000000000001',
@@ -33,7 +35,9 @@ function createHarness() {
   const consumer = {
     connect: jest.fn(),
     subscribe: jest.fn(),
-    run: jest.fn(async ({ eachMessage }) => { consumer.eachMessage = eachMessage; }),
+    run: jest.fn(async ({ eachMessage }) => {
+      consumer.eachMessage = eachMessage;
+    }),
     stop: jest.fn(),
     disconnect: jest.fn(),
     commitOffsets: jest.fn(),
@@ -61,7 +65,13 @@ describe('Kafka consumer runner', () => {
   it('calls the handler once per eventId and commits duplicate delivery without handling twice', async () => {
     const h = createHarness();
     const handler = jest.fn();
-    const runner = createConsumerRunner({ ...h, name: 'audit-log', groupId: 'audit', topics: ['booking.events.v1'], handler });
+    const runner = createConsumerRunner({
+      ...h,
+      name: 'audit-log',
+      groupId: 'audit',
+      topics: ['booking.events.v1'],
+      handler,
+    });
     await runner.start();
     await h.consumer.eachMessage(kafkaMessage());
     await h.consumer.eachMessage(kafkaMessage());
@@ -79,7 +89,9 @@ describe('Kafka consumer runner', () => {
       name: 'failing',
       groupId: 'failing',
       topics: ['booking.events.v1'],
-      handler: jest.fn(async () => { throw new Error('temporary failure'); }),
+      handler: jest.fn(async () => {
+        throw new Error('temporary failure');
+      }),
       maxAttempts: 1,
       sleep: jest.fn(),
     });
@@ -94,7 +106,8 @@ describe('Kafka consumer runner', () => {
   it('retries, sends the original payload and error headers to DLQ, then continues with the next record', async () => {
     const h = createHarness();
     const sleep = jest.fn();
-    const handler = jest.fn()
+    const handler = jest
+      .fn()
       .mockRejectedValueOnce(new Error('handler unavailable'))
       .mockRejectedValueOnce(new Error('handler unavailable'))
       .mockResolvedValueOnce(undefined);
@@ -113,20 +126,26 @@ describe('Kafka consumer runner', () => {
     await runner.start();
     const original = Buffer.from(JSON.stringify(event));
     await h.consumer.eachMessage(kafkaMessage(event, { value: original }));
-    await h.consumer.eachMessage(kafkaMessage({ ...event, eventId: 'e0000000-0000-4000-8000-000000000002' }, { offset: '5' }));
+    await h.consumer.eachMessage(
+      kafkaMessage({ ...event, eventId: 'e0000000-0000-4000-8000-000000000002' }, { offset: '5' }),
+    );
 
     expect(sleep).toHaveBeenCalledTimes(1);
-    expect(h.producer.send).toHaveBeenCalledWith(expect.objectContaining({
-      topic: 'booking.dlq.v1',
-      messages: [expect.objectContaining({
-        value: original,
-        headers: expect.objectContaining({
-          error: expect.any(Buffer),
-          attempts: expect.any(Buffer),
-          consumerName: expect.any(Buffer),
-        }),
-      })],
-    }));
+    expect(h.producer.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topic: 'booking.dlq.v1',
+        messages: [
+          expect.objectContaining({
+            value: original,
+            headers: expect.objectContaining({
+              error: expect.any(Buffer),
+              attempts: expect.any(Buffer),
+              consumerName: expect.any(Buffer),
+            }),
+          }),
+        ],
+      }),
+    );
     expect(h.consumer.commitOffsets).toHaveBeenCalledTimes(2);
     expect(handler).toHaveBeenCalledTimes(3);
     await runner.stop();
@@ -135,16 +154,24 @@ describe('Kafka consumer runner', () => {
   it('sends invalid envelopes straight to DLQ without invoking the handler', async () => {
     const h = createHarness();
     const handler = jest.fn();
-    const runner = createConsumerRunner({ ...h, name: 'audit-log', groupId: 'audit', topics: ['booking.events.v1'], handler });
+    const runner = createConsumerRunner({
+      ...h,
+      name: 'audit-log',
+      groupId: 'audit',
+      topics: ['booking.events.v1'],
+      handler,
+    });
     await runner.start();
     const raw = Buffer.from('{"not":"an envelope"}');
     await h.consumer.eachMessage(kafkaMessage(event, { value: raw }));
 
     expect(handler).not.toHaveBeenCalled();
-    expect(h.producer.send).toHaveBeenCalledWith(expect.objectContaining({
-      topic: 'booking.dlq.v1',
-      messages: [expect.objectContaining({ value: raw })],
-    }));
+    expect(h.producer.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topic: 'booking.dlq.v1',
+        messages: [expect.objectContaining({ value: raw })],
+      }),
+    );
     expect(h.consumer.commitOffsets).toHaveBeenCalledTimes(1);
     await runner.stop();
   });

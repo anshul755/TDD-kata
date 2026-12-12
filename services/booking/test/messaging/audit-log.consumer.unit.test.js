@@ -1,5 +1,7 @@
 const { describe, expect, it } = require('@jest/globals');
-const { createAuditLogHandler } = require('../../src/modules/messaging/consumers/audit-log.consumer');
+const {
+  createAuditLogHandler,
+} = require('../../src/modules/messaging/consumers/audit-log.consumer');
 
 describe('audit log consumer handler', () => {
   it('writes an envelope once using the consumer transaction client', async () => {
@@ -17,10 +19,13 @@ describe('audit log consumer handler', () => {
 
     await handler(envelope, { client });
 
-    expect(client.query).toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO audit_log'),
-      [envelope.eventId, envelope.eventType, envelope.aggregateId, JSON.stringify(envelope.payload), envelope.occurredAt],
-    );
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO audit_log'), [
+      envelope.eventId,
+      envelope.eventType,
+      envelope.aggregateId,
+      JSON.stringify(envelope.payload),
+      envelope.occurredAt,
+    ]);
     expect(client.query.mock.calls[0][0]).toMatch(/ON CONFLICT \(event_id\) DO NOTHING/);
   });
 });
