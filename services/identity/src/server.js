@@ -12,6 +12,10 @@ function startIdentityService() {
     port: Number(process.env.IDENTITY_PORT || 4101),
     databaseUrl: process.env.IDENTITY_DATABASE_URL || process.env.DATABASE_URL,
     logLevel: process.env.LOG_LEVEL || 'info',
+    jwtSecret: process.env.JWT_SECRET,
+    jwtIssuer: process.env.JWT_ISSUER,
+    jwtAudience: process.env.JWT_AUDIENCE,
+    jwtExpiresIn: process.env.JWT_EXPIRES_IN || '30m',
   };
   const logger = createLogger(config);
   const pool = createPool(config);

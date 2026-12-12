@@ -6,4 +6,9 @@ const registerUserSchema = z.object({
   password: z.string(),
 }).strict();
 
-module.exports = { registerUserSchema };
+const loginSchema = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(1),
+}).strict();
+
+module.exports = { loginSchema, registerUserSchema };
