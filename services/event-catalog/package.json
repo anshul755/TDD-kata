@@ -5,6 +5,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
+    "worker": "node src/worker.js",
     "migrate": "node scripts/migrate.js production",
     "migrate:test": "node scripts/migrate.js test",
     "test": "jest --runInBand",
@@ -13,7 +14,9 @@
   "dependencies": {
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
+    "ioredis": "^6.1.1",
     "jsonwebtoken": "^9.0.3",
+    "kafkajs": "^2.2.4",
     "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1",
     "pino": "^9.6.0",
@@ -25,7 +28,10 @@
   },
   "jest": {
     "testEnvironment": "node",
-    "testMatch": ["<rootDir>/test/**/*.test.js", "<rootDir>/src/**/*.test.js"],
+    "testMatch": [
+      "<rootDir>/test/**/*.test.js",
+      "<rootDir>/src/**/*.test.js"
+    ],
     "globalSetup": "<rootDir>/test/global-setup.js"
   }
 }

@@ -13,25 +13,36 @@ function createApp(container) {
   app.get('/internal/v1/events/:eventId/booking-quote', async (req, res, next) => {
     const supplied = Buffer.from(req.get('x-service-token') || '');
     const configured = Buffer.from(container.config.bookingServiceToken || '');
-    if (!configured.length || supplied.length !== configured.length || !timingSafeEqual(supplied, configured)) {
+    if (
+      !configured.length ||
+      supplied.length !== configured.length ||
+      !timingSafeEqual(supplied, configured)
+    ) {
       return next(new AppError('UNAUTHENTICATED', 'A valid service token is required.', 401));
     }
     const eventId = z.string().uuid().safeParse(req.params.eventId);
     if (!eventId.success) return next(new ValidationError('Event id must be a UUID.'));
     try {
-      const quote = await container.transaction((client) => container.repositories.events.findBookingQuote(client, eventId.data));
+      const quote = await container.transaction((client) =>
+        container.repositories.events.findBookingQuote(client, eventId.data),
+      );
       return res.json(quote);
     } catch (error) {
       return next(error);
     }
   });
-  app.use('/api/events', createEventRouter({
-    tokenService: container.tokenService,
-    createEventUseCase: container.useCases.createEvent,
-    updateEventUseCase: container.useCases.updateEvent,
-    deleteEventUseCase: container.useCases.deleteEvent,
-    searchEventsUseCase: container.useCases.searchEvents,
-  }));
+  app.use(
+    '/api/events',
+    createEventRouter({
+      tokenService: container.tokenService,
+      createEventUseCase: container.useCases.createEvent,
+      updateEventUseCase: container.useCases.updateEvent,
+      deleteEventUseCase: container.useCases.deleteEvent,
+      searchEventsUseCase: container.useCases.searchEvents,
+      cacheInvalidator: container.cacheInvalidator,
+      logger: container.logger,
+    }),
+  );
   app.use((req, res, next) => next(new AppError('NOT_FOUND', 'Route was not found.', 404)));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
