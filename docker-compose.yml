@@ -5,10 +5,12 @@ services:
       POSTGRES_DB: etb
       POSTGRES_USER: etb
       POSTGRES_PASSWORD: etb_dev_password
+    # Local host access only; service containers use the Compose network.
     ports:
       - '127.0.0.1:5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-prod.sql:/docker-entrypoint-initdb.d/10-init-service-databases.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U etb -d etb']
       interval: 5s
@@ -21,10 +23,13 @@ services:
       POSTGRES_DB: etb_test
       POSTGRES_USER: etb
       POSTGRES_PASSWORD: etb_dev_password
+    # The test database is ephemeral; this published port is loopback-only.
     ports:
       - '127.0.0.1:5433:5432'
     tmpfs:
       - /var/lib/postgresql/data
+    volumes:
+      - ./docker/postgres/init-test.sql:/docker-entrypoint-initdb.d/10-init-service-databases.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U etb -d etb_test']
       interval: 5s
@@ -33,6 +38,7 @@ services:
 
   redis:
     image: redis:7
+    # Host access is only for local development and testing.
     ports:
       - '127.0.0.1:6379:6379'
     healthcheck:
@@ -58,6 +64,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    # Host clients use localhost:9092; Compose clients use kafka:29092.
     ports:
       - '127.0.0.1:9092:9092'
     healthcheck:
@@ -67,6 +74,288 @@ services:
       interval: 10s
       timeout: 10s
       retries: 12
+
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/migrate.Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      IDENTITY_DATABASE_URL: ${IDENTITY_DATABASE_URL_DOCKER:-postgres://etb_identity:etb_dev_password@postgres:5432/etb_identity}
+      CATALOG_DATABASE_URL: ${CATALOG_DATABASE_URL_DOCKER:-postgres://etb_catalog:etb_dev_password@postgres:5432/etb_catalog}
+      INVENTORY_DATABASE_URL: ${INVENTORY_DATABASE_URL_DOCKER:-postgres://etb_inventory:etb_dev_password@postgres:5432/etb_inventory}
+      BOOKING_DATABASE_URL: ${BOOKING_DATABASE_URL_DOCKER:-postgres://etb_booking:etb_dev_password@postgres:5432/etb_booking}
+      KAFKA_BROKERS: ${KAFKA_BROKERS_DOCKER:-kafka:29092}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    restart: 'no'
+
+  identity:
+    build:
+      context: .
+      dockerfile: services/identity/Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      IDENTITY_PORT: 4101
+      IDENTITY_DATABASE_URL: ${IDENTITY_DATABASE_URL_DOCKER:-postgres://etb_identity:etb_dev_password@postgres:5432/etb_identity}
+    # Provision admin accounts here: docker compose exec identity npm run create-admin.
+    ports:
+      - '127.0.0.1:4101:4101'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4101/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  inventory:
+    build:
+      context: .
+      dockerfile: services/inventory/Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      INVENTORY_PORT: 4103
+      INVENTORY_DATABASE_URL: ${INVENTORY_DATABASE_URL_DOCKER:-postgres://etb_inventory:etb_dev_password@postgres:5432/etb_inventory}
+    ports:
+      - '127.0.0.1:4103:4103'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4103/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  booking:
+    build:
+      context: .
+      dockerfile: services/booking/Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      BOOKING_PORT: 4104
+      BOOKING_DATABASE_URL: ${BOOKING_DATABASE_URL_DOCKER:-postgres://etb_booking:etb_dev_password@postgres:5432/etb_booking}
+      EVENT_CATALOG_SERVICE_URL: http://event-catalog:4102
+      INVENTORY_SERVICE_URL: http://inventory:4103
+      REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
+      KAFKA_BROKERS: ${KAFKA_BROKERS_DOCKER:-kafka:29092}
+    ports:
+      - '127.0.0.1:4104:4104'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+      event-catalog:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4104/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  event-catalog:
+    build:
+      context: .
+      dockerfile: services/event-catalog/Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 4102
+      CATALOG_DATABASE_URL: ${CATALOG_DATABASE_URL_DOCKER:-postgres://etb_catalog:etb_dev_password@postgres:5432/etb_catalog}
+      INVENTORY_SERVICE_URL: http://inventory:4103
+      BOOKING_SERVICE_URL: http://booking:4104
+      REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
+      KAFKA_BROKERS: ${KAFKA_BROKERS_DOCKER:-kafka:29092}
+    ports:
+      - '127.0.0.1:4102:4102'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4102/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  catalog-worker:
+    build:
+      context: .
+      dockerfile: services/event-catalog/Dockerfile
+    command: ['node', 'src/worker.js']
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 4102
+      CATALOG_DATABASE_URL: ${CATALOG_DATABASE_URL_DOCKER:-postgres://etb_catalog:etb_dev_password@postgres:5432/etb_catalog}
+      INVENTORY_SERVICE_URL: http://inventory:4103
+      BOOKING_SERVICE_URL: http://booking:4104
+      REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
+      KAFKA_BROKERS: ${KAFKA_BROKERS_DOCKER:-kafka:29092}
+      WORKER_HEALTH_PORT: 4202
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      event-catalog:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4202/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  worker:
+    build:
+      context: .
+      dockerfile: services/booking/Dockerfile
+    command: ['node', 'src/worker.js']
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      BOOKING_DATABASE_URL: ${BOOKING_DATABASE_URL_DOCKER:-postgres://etb_booking:etb_dev_password@postgres:5432/etb_booking}
+      REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
+      KAFKA_BROKERS: ${KAFKA_BROKERS_DOCKER:-kafka:29092}
+      WORKER_HEALTH_PORT: 4001
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      booking:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4001/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      IDENTITY_SERVICE_URL: http://identity:4101
+      EVENT_CATALOG_SERVICE_URL: http://event-catalog:4102
+      INVENTORY_SERVICE_URL: http://inventory:4103
+      BOOKING_SERVICE_URL: http://booking:4104
+      REDIS_URL: ${REDIS_URL_DOCKER:-redis://redis:6379}
+    ports:
+      - '127.0.0.1:4000:4000'
+    depends_on:
+      identity:
+        condition: service_healthy
+      event-catalog:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+      booking:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4000/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:4000}
+    ports:
+      - '127.0.0.1:5173:8080'
+    depends_on:
+      server:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8080/ >/dev/null || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
 
 volumes:
   postgres_data:

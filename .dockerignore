@@ -1,0 +1,11 @@
+**/node_modules
+**/coverage
+**/dist
+**/.env
+.git
+.github
+docs
+tests
+test-results
+playwright-report
+*.log

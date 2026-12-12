@@ -1,0 +1,206 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_e2e:
+        description: Run the optional Playwright end-to-end job
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run lint
+
+  server-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            services/identity/package-lock.json
+            services/event-catalog/package-lock.json
+            services/inventory/package-lock.json
+            services/booking/package-lock.json
+      - name: Install server dependencies
+        run: |
+          npm ci
+          npm ci --prefix server
+          npm ci --prefix services/identity
+          npm ci --prefix services/event-catalog
+          npm ci --prefix services/inventory
+          npm ci --prefix services/booking
+      - name: Configure local test environment
+        run: cp .env.example .env
+      - name: Start PostgreSQL, Redis and Kafka
+        run: docker compose up -d --wait postgres-test redis kafka
+      - name: Migrate service test databases and bootstrap topics
+        run: |
+          npm run migrate:test --prefix services/identity
+          npm run migrate:test --prefix services/event-catalog
+          npm run migrate:test --prefix services/inventory
+          npm run migrate:test --prefix services/booking
+          npm run create-topics
+      - name: Run Jest suites with coverage
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p test-results
+          for package in server services/identity services/event-catalog services/inventory services/booking; do
+            name="${package//\//-}"
+            npm test --prefix "$package" -- --coverage --coverageDirectory=coverage 2>&1 | tee "test-results/${name}.log"
+          done
+      - name: Upload coverage and Jest reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-coverage-and-test-reports
+          path: |
+            server/coverage
+            services/*/coverage
+            test-results
+          if-no-files-found: warn
+
+  client-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci --prefix client
+      - name: Run Vitest
+        run: |
+          set -o pipefail
+          mkdir -p test-results
+          npm test --prefix client -- --reporter=verbose 2>&1 | tee test-results/client-vitest.log
+        shell: bash
+      - run: npm run build --prefix client
+      - name: Upload client test report and build output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-test-report-and-build
+          path: |
+            test-results/client-vitest.log
+            client/dist
+          if-no-files-found: warn
+
+  container-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Configure build-time environment
+        run: cp .env.example .env
+      - name: Build all service, worker, gateway and client images
+        run: docker compose build
+
+  e2e:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_e2e == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            client/package-lock.json
+            services/identity/package-lock.json
+            services/event-catalog/package-lock.json
+            services/inventory/package-lock.json
+            services/booking/package-lock.json
+      - name: Install application and test dependencies
+        run: |
+          npm ci
+          npm ci --prefix server
+          npm ci --prefix client
+          npm ci --prefix services/identity
+          npm ci --prefix services/event-catalog
+          npm ci --prefix services/inventory
+          npm ci --prefix services/booking
+          npx playwright install --with-deps chromium
+      - run: cp .env.example .env
+      - name: Start test infrastructure
+        run: docker compose up -d --wait postgres-test redis kafka
+      - name: Run browser journeys
+        run: |
+          npm run create-topics
+          npm run test:e2e
+      - name: Upload Playwright reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: warn
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            client/package-lock.json
+            services/identity/package-lock.json
+            services/event-catalog/package-lock.json
+            services/inventory/package-lock.json
+            services/booking/package-lock.json
+      - name: Install packages for audit
+        run: |
+          npm ci
+          npm ci --prefix server
+          npm ci --prefix client
+          npm ci --prefix services/identity
+          npm ci --prefix services/event-catalog
+          npm ci --prefix services/inventory
+          npm ci --prefix services/booking
+      - name: Dependency audit (report only)
+        shell: bash
+        run: |
+          mkdir -p security-reports
+          for package in . server client services/identity services/event-catalog services/inventory services/booking; do
+            name="${package//\//-}"
+            npm audit --prefix "$package" --audit-level=high > "security-reports/audit-${name}.txt" 2>&1 || true
+          done
+      - name: Secret scan
+        run: npm run scan:secrets
+      - name: Upload audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-reports
+          path: security-reports
+          if-no-files-found: warn
