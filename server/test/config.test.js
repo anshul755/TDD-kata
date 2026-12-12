@@ -27,6 +27,10 @@ describe('loadConfig', () => {
     expect(config.bookingServiceUrl).toBe('http://localhost:4104');
     expect(config.redisUrl).toBeUndefined();
     expect(config.kafkaBrokers).toBeUndefined();
+    expect(config.metricsToken).toBeUndefined();
+    expect(config.requestTimeoutMs).toBe(15_000);
+    expect(config.readinessTimeoutMs).toBe(2_000);
+    expect(config.integrityOutboxMaxAgeMinutes).toBe(15);
     expect(config.rateLimits).toEqual({
       global: { limit: 300, windowMs: 60_000 },
       login: { limit: 10, windowMs: 900_000 },
@@ -67,6 +71,20 @@ describe('loadConfig', () => {
       global: { limit: 75, windowMs: 30_000 },
       login: { limit: 4, windowMs: 120_000 },
     });
+  });
+
+  it('loads metrics access and operational thresholds from env', () => {
+    const config = loadConfig({
+      ...validEnv,
+      METRICS_TOKEN: 'metrics-access-token',
+      REQUEST_TIMEOUT_MS: '9000',
+      READINESS_TIMEOUT_MS: '1500',
+      INTEGRITY_OUTBOX_MAX_AGE_MINUTES: '25',
+    });
+    expect(config.metricsToken).toBe('metrics-access-token');
+    expect(config.requestTimeoutMs).toBe(9000);
+    expect(config.readinessTimeoutMs).toBe(1500);
+    expect(config.integrityOutboxMaxAgeMinutes).toBe(25);
   });
 
   it('rejects invalid port values with a readable error', () => {

@@ -163,16 +163,20 @@ describe('Gateway rate limiters', () => {
           throw new Error('Redis is down');
         },
       },
+      rateLimiters: {
+        globalLimiter: (_req, _res, next) => next(),
+        loginLimiter: (_req, _res, next) => next(),
+      },
       readinessChecks: [{ name: 'postgres', check: async () => true }],
     });
     const response = await request(app).get('/health/ready');
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
-      status: 'ok',
+      status: 'degraded',
       checks: [
         { name: 'postgres', status: 'ok' },
-        { name: 'redis', status: 'unavailable' },
+        { name: 'redis', status: 'degraded' },
       ],
     });
   });
