@@ -135,7 +135,7 @@ describe('createApp', () => {
     expect(response.status).toBe(502);
     expect(response.body).toEqual({
       code: 'UPSTREAM_FAILURE',
-      message: 'Upstream failed.',
+      message: 'An unexpected error occurred.',
       requestId: response.headers['x-request-id'],
     });
   });
