@@ -1,6 +1,34 @@
 const { ZodError } = require('zod');
 const { AppError, ValidationError } = require('../platform/errors');
 
+const DATABASE_UNAVAILABLE_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  '53300',
+  '57P01',
+  '57P02',
+  '57P03',
+  '08000',
+  '08001',
+  '08003',
+  '08004',
+  '08006',
+  '08007',
+  '08P01',
+]);
+
+function isDatabaseUnavailable(error) {
+  return (
+    DATABASE_UNAVAILABLE_CODES.has(error?.code) ||
+    /timeout exceeded when trying to connect|connection terminated unexpectedly|connection pool.*(full|exhausted|timeout)/i.test(
+      error?.message || '',
+    )
+  );
+}
+
 function errorHandler(logger) {
   return (error, req, res, next) => {
     if (res.headersSent) {
@@ -12,7 +40,11 @@ function errorHandler(logger) {
     let code = 'INTERNAL_ERROR';
     let message = 'An unexpected error occurred.';
 
-    if (error instanceof ZodError) {
+    if (isDatabaseUnavailable(error)) {
+      status = 503;
+      code = 'SERVICE_UNAVAILABLE';
+      message = 'A required service is temporarily unavailable.';
+    } else if (error instanceof ZodError) {
       const validationError = new ValidationError();
       status = validationError.httpStatus;
       code = validationError.code;
@@ -34,4 +66,4 @@ function errorHandler(logger) {
   };
 }
 
-module.exports = { errorHandler };
+module.exports = { DATABASE_UNAVAILABLE_CODES, errorHandler, isDatabaseUnavailable };

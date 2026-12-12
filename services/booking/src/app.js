@@ -1,13 +1,27 @@
 const { randomUUID, timingSafeEqual } = require('node:crypto');
 const express = require('express');
 const { z } = require('zod');
-const { AppError } = require('./platform/errors');
+const { AppError, isDatabaseUnavailable } = require('./platform/errors');
 const { UnauthenticatedError } = require('./modules/bookings/domain/errors');
 const { createRateLimiters } = require('./middleware/rate-limit');
 
 const eventIdSchema = z.string().uuid();
 const bookingIdSchema = z.string().uuid();
 const bookBodySchema = z.object({ tickets: z.number().int().safe().min(1) }).strict();
+
+async function readinessCheck(check, timeoutMs = 2_000) {
+  let timer;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(check),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Readiness check timed out.')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function safeEqual(value, expected) {
   if (typeof value !== 'string' || typeof expected !== 'string') return false;
@@ -51,8 +65,12 @@ function createApp(container) {
   app.get('/health/ready', async (_req, res) => {
     const checks = {};
     let unavailable = false;
+    let degraded = false;
     try {
-      await container.pool.query('SELECT 1');
+      await readinessCheck(
+        () => container.pool.query('SELECT 1'),
+        container.config?.readinessTimeoutMs || 2_000,
+      );
       checks.postgres = 'ok';
     } catch {
       checks.postgres = 'unavailable';
@@ -60,14 +78,18 @@ function createApp(container) {
     }
     if (container.redis) {
       try {
-        await container.redis.check();
+        await readinessCheck(
+          () => container.redis.check(),
+          container.config?.readinessTimeoutMs || 2_000,
+        );
         checks.redis = 'ok';
       } catch {
-        checks.redis = 'unavailable';
+        checks.redis = 'degraded';
+        degraded = true;
       }
     }
     return res.status(unavailable ? 503 : 200).json({
-      status: unavailable ? 'unavailable' : 'ok',
+      status: unavailable ? 'unavailable' : degraded ? 'degraded' : 'ok',
       checks,
     });
   });
@@ -156,6 +178,13 @@ function createApp(container) {
   app.use((req, res, next) => next(new AppError('NOT_FOUND', 'Route was not found.', 404)));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
+    if (isDatabaseUnavailable(error)) {
+      error = new AppError(
+        'SERVICE_UNAVAILABLE',
+        'A required database is temporarily unavailable.',
+        503,
+      );
+    }
     if (error.name === 'ZodError')
       error = new AppError('VALIDATION_ERROR', 'Request fields are invalid.', 400);
     const httpStatus = error.httpStatus || 500;

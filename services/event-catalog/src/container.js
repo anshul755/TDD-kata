@@ -81,6 +81,7 @@ function buildContainer({
     config,
     logger,
     pool,
+    redis,
     clock,
     cacheInvalidator,
     tokenService:

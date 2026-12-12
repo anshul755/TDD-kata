@@ -22,6 +22,10 @@ const configSchema = z.object({
     .positive()
     .default(15 * 60_000),
   KAFKA_BROKERS: z.string().optional(),
+  METRICS_TOKEN: z.string().min(1).optional(),
+  REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+  READINESS_TIMEOUT_MS: z.coerce.number().int().positive().default(2_000),
+  INTEGRITY_OUTBOX_MAX_AGE_MINUTES: z.coerce.number().int().positive().default(15),
 });
 
 function parseList(value) {
@@ -67,6 +71,10 @@ function loadConfig(env = process.env) {
       }),
     }),
     kafkaBrokers: values.KAFKA_BROKERS ? parseList(values.KAFKA_BROKERS) : undefined,
+    metricsToken: values.METRICS_TOKEN,
+    requestTimeoutMs: values.REQUEST_TIMEOUT_MS,
+    readinessTimeoutMs: values.READINESS_TIMEOUT_MS,
+    integrityOutboxMaxAgeMinutes: values.INTEGRITY_OUTBOX_MAX_AGE_MINUTES,
   });
 }
 

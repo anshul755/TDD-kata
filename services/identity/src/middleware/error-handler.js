@@ -1,5 +1,5 @@
 const { ZodError } = require('zod');
-const { AppError } = require('../platform/errors');
+const { AppError, isDatabaseUnavailable } = require('../platform/errors');
 
 function errorHandler(error, req, res, next) {
   if (res.headersSent) return next(error);
@@ -8,6 +8,14 @@ function errorHandler(error, req, res, next) {
     return res.status(400).json({
       code: 'VALIDATION_ERROR',
       message: 'Request validation failed.',
+      requestId: req.id,
+    });
+  }
+
+  if (isDatabaseUnavailable(error)) {
+    return res.status(503).json({
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'A required database is temporarily unavailable.',
       requestId: req.id,
     });
   }

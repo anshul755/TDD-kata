@@ -14,9 +14,10 @@ function startServer({
   readinessChecks = [],
   routers = [],
   processRef = process,
-  shutdownTimeoutMs = 10_000,
+  shutdownTimeoutMs = 15_000,
+  pool = null,
 }) {
-  const app = createApp({ config, logger, redis, rateLimiters, readinessChecks, routers });
+  const app = createApp({ config, logger, redis, rateLimiters, readinessChecks, routers, pool });
   const server = http.createServer(app);
   let shuttingDown = false;
   let timeout;
@@ -36,13 +37,24 @@ function startServer({
     server.close(async (error) => {
       clearTimeout(timeout);
       if (error) {
-        processRef.exitCode = 1;
-        logger.error({ signal }, 'API Gateway failed to close cleanly');
+        logger.error({ signal, error }, 'API Gateway failed to close cleanly');
+        processRef.exit(1);
         return;
       }
-      await redis?.close?.();
-      logger.info({ signal }, 'API Gateway stopped');
+      try {
+        await pool?.end?.();
+        await redis?.close?.();
+        logger.info({ signal }, 'API Gateway stopped');
+        processRef.exit(0);
+      } catch (closeError) {
+        logger.error(
+          { signal, error: closeError },
+          'API Gateway dependencies failed to close cleanly',
+        );
+        processRef.exit(1);
+      }
     });
+    server.closeIdleConnections?.();
   };
 
   processRef.on('SIGTERM', shutdown);
