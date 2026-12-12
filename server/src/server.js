@@ -2,6 +2,7 @@ const http = require('node:http');
 const { createApp } = require('./app');
 const { loadConfig } = require('./platform/config');
 const { createLogger } = require('./platform/logger');
+const { createGatewayRouters } = require('./routes/gateway');
 
 function startServer({
   config,
@@ -53,7 +54,7 @@ function bootstrap() {
   require('dotenv').config();
   const config = loadConfig();
   const logger = createLogger(config);
-  return startServer({ config, logger });
+  return startServer({ config, logger, routers: createGatewayRouters(config) });
 }
 
 if (require.main === module) {

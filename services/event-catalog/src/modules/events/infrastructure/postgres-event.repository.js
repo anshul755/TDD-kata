@@ -1,0 +1,50 @@
+const { EventCodeTakenError } = require('../domain/errors');
+
+class PostgresEventRepository {
+  async insert(client, event) {
+    try {
+      const result = await client.query(
+        `INSERT INTO events
+          (id, event_code, name, description, venue, category, starts_at, unit_price_minor, currency, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING id, event_code, name, description, venue, category, starts_at,
+                   unit_price_minor, currency, status`,
+        [
+          event.id,
+          event.eventCode,
+          event.name,
+          event.description,
+          event.venue,
+          event.category,
+          event.startsAt,
+          event.unitPriceMinor,
+          event.currency,
+          event.status,
+        ],
+      );
+      return this.toDto(result.rows[0], event.capacity);
+    } catch (error) {
+      if (error.code === '23505') throw new EventCodeTakenError();
+      throw error;
+    }
+  }
+
+  toDto(row, capacity) {
+    return {
+      id: row.id,
+      eventCode: row.event_code,
+      name: row.name,
+      description: row.description,
+      venue: row.venue,
+      category: row.category,
+      startsAt: row.starts_at.toISOString(),
+      unitPriceMinor: Number(row.unit_price_minor),
+      currency: row.currency,
+      capacity,
+      availableSeats: capacity,
+      status: row.status,
+    };
+  }
+}
+
+module.exports = { PostgresEventRepository };
