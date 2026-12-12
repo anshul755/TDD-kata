@@ -4,6 +4,7 @@ const request = require('supertest');
 const { Writable } = require('node:stream');
 const { createApp } = require('../../app');
 const { createLogger } = require('../../platform/logger');
+const { AppError } = require('../../platform/errors');
 
 function createSecurityApp() {
   const router = express.Router();
@@ -13,6 +14,9 @@ function createSecurityApp() {
     error.code = 'XX000';
     next(error);
   });
+  router.get('/app-failure', (_req, _res, next) =>
+    next(new AppError('INTERNAL_ERROR', 'SQL SELECT password_hash FROM users;', 500)),
+  );
   return createApp({
     config: { corsOrigins: ['https://allowed.example'] },
     logger: pino({ level: 'silent' }),
@@ -61,11 +65,15 @@ describe('Gateway API security checks', () => {
   });
 
   it('never returns stack, SQL text, or uncorrelated internal errors', async () => {
-    const response = await request(createSecurityApp()).get('/api/failure');
+    const app = createSecurityApp();
+    const response = await request(app).get('/api/failure');
+    const appErrorResponse = await request(app).get('/api/app-failure');
 
     expect(response.status).toBe(500);
     expect(response.body.requestId).toBe(response.headers['x-request-id']);
     expect(JSON.stringify(response.body)).not.toMatch(/stack|SELECT|password_hash|XX000/i);
+    expect(appErrorResponse.status).toBe(500);
+    expect(JSON.stringify(appErrorResponse.body)).not.toMatch(/SELECT|password_hash/i);
   });
 
   it('redacts authorization and password data from captured Pino output', async () => {
