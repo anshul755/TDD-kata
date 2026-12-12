@@ -16,6 +16,7 @@ vi.mock('../../../api/events.js', () => ({
 }));
 
 vi.mock('../../../api/bookings.js', () => ({
+  cancelBooking: vi.fn(),
   createBooking: vi.fn(),
   listMyBookings: vi.fn(),
 }));

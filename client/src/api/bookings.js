@@ -9,3 +9,7 @@ export function createBooking(eventId, tickets, idempotencyKey) {
 export function listMyBookings() {
   return get('/api/bookings/me');
 }
+
+export function cancelBooking(bookingId) {
+  return post(`/api/bookings/${encodeURIComponent(bookingId)}/cancel`, undefined);
+}
