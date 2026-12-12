@@ -1,7 +1,7 @@
 const express = require('express');
 const { AppError } = require('../platform/errors');
 
-function createEventCatalogRouter({ baseUrl, inventoryBaseUrl, fetchImpl = fetch }) {
+function createEventCatalogRouter({ baseUrl, inventoryBaseUrl, bookingBaseUrl = 'http://localhost:4104', fetchImpl = fetch }) {
   const router = express.Router();
   async function relay(req, res, next, method, eventId, catalogPath) {
     try {
@@ -28,6 +28,25 @@ function createEventCatalogRouter({ baseUrl, inventoryBaseUrl, fetchImpl = fetch
     }
   }
   router.post('/', (req, res, next) => relay(req, res, next, 'POST'));
+  router.post('/:id/book', async (req, res, next) => {
+    try {
+      const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
+      if (req.get('authorization')) headers.Authorization = req.get('authorization');
+      if (req.get('idempotency-key')) headers['Idempotency-Key'] = req.get('idempotency-key');
+      if (req.id) headers['X-Request-Id'] = req.id;
+      const downstream = await fetchImpl(
+        new URL(`/api/events/${encodeURIComponent(req.params.id)}/book`, bookingBaseUrl).toString(),
+        { method: 'POST', headers, body: JSON.stringify(req.body) },
+      );
+      const replayHeader = downstream.headers.get('idempotent-replayed');
+      if (replayHeader) res.set('Idempotent-Replayed', replayHeader);
+      const payload = await downstream.json().catch(() => null);
+      if (payload === null) return next(new AppError('SERVICE_UNAVAILABLE', 'Booking returned an invalid response.', 503));
+      return res.status(downstream.status).json(payload);
+    } catch {
+      return next(new AppError('SERVICE_UNAVAILABLE', 'Booking service is unavailable.', 503));
+    }
+  });
   router.post('/:id/add-seats', async (req, res, next) => {
     try {
       const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };

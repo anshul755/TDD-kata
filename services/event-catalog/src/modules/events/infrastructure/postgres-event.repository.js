@@ -51,6 +51,25 @@ class PostgresEventRepository {
     };
   }
 
+  async findBookingQuote(client, id) {
+    const result = await client.query(
+      `SELECT id, event_code, name, starts_at, unit_price_minor, currency, status
+         FROM events WHERE id = $1`,
+      [id],
+    );
+    if (!result.rowCount || result.rows[0].status !== 'active') throw new EventNotFoundError();
+    const row = result.rows[0];
+    return {
+      id: row.id,
+      eventCode: row.event_code,
+      name: row.name,
+      startsAt: row.starts_at.toISOString(),
+      unitPriceMinor: Number(row.unit_price_minor),
+      currency: row.currency,
+      status: row.status,
+    };
+  }
+
   async update(client, event) {
     try {
       const result = await client.query(

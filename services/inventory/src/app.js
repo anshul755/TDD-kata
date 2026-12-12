@@ -17,6 +17,11 @@ const initializeSchema = z.object({
   }).strict().optional(),
 }).strict();
 const addSeatsSchema = z.object({ seats: z.number().int().min(1).max(10000) }).strict();
+const reservationSchema = z.object({
+  reservationId: z.string().uuid(),
+  eventId: z.string().uuid(),
+  tickets: z.number().int().min(1).max(10),
+}).strict();
 
 function equalSecret(received, expected) {
   if (typeof received !== 'string' || typeof expected !== 'string') return false;
@@ -95,6 +100,24 @@ function createApp(container) {
     try {
       const items = await container.transaction((client) => container.inventoryRepository.findByEventIds(client, parsed.data));
       return res.json({ items });
+    } catch (error) { return next(error); }
+  });
+
+  app.post('/internal/v1/inventory/reservations', async (req, res, next) => {
+    const parsed = reservationSchema.safeParse(req.body);
+    if (!parsed.success) return next(new AppError('VALIDATION_ERROR', 'Reservation fields are invalid.', 400));
+    try {
+      const inventory = await container.useCases.reserveSeats.execute(parsed.data, { correlationId: req.id });
+      return res.status(201).json(inventory);
+    } catch (error) { return next(error); }
+  });
+
+  app.delete('/internal/v1/inventory/reservations/:reservationId', async (req, res, next) => {
+    const reservationId = z.string().uuid().safeParse(req.params.reservationId);
+    if (!reservationId.success) return next(new AppError('VALIDATION_ERROR', 'Reservation id must be a UUID.', 400));
+    try {
+      await container.useCases.reserveSeats.release(reservationId.data, { correlationId: req.id });
+      return res.status(204).end();
     } catch (error) { return next(error); }
   });
 

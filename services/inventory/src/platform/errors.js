@@ -16,4 +16,8 @@ class EventStartedError extends AppError {
   constructor() { super('EVENT_STARTED', 'Seats cannot be added after the event has started.', 409); }
 }
 
-module.exports = { AppError, EventNotFoundError, EventStartedError };
+class InsufficientSeatsError extends AppError {
+  constructor() { super('INSUFFICIENT_SEATS', 'Not enough seats are available.', 409); }
+}
+
+module.exports = { AppError, EventNotFoundError, EventStartedError, InsufficientSeatsError };

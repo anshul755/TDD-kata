@@ -8,6 +8,12 @@ class InvalidTicketQuantityError extends AppError {
   }
 }
 
+class UnauthenticatedError extends AppError {
+  constructor() {
+    super('UNAUTHENTICATED', 'A valid bearer token is required.', 401);
+  }
+}
+
 class InvalidIdempotencyKeyError extends AppError {
   constructor() {
     super('VALIDATION_ERROR', 'Idempotency-Key must be 8 to 128 permitted characters.', 400);
@@ -50,13 +56,21 @@ class AlreadyCancelledError extends AppError {
   }
 }
 
+class IdempotencyConflictError extends AppError {
+  constructor() {
+    super('IDEMPOTENCY_CONFLICT', 'Idempotency key was reused with a different request.', 409);
+  }
+}
+
 module.exports = {
   AlreadyCancelledError,
   BookingNotFoundError,
   EventNotFoundError,
   EventStartedError,
+  IdempotencyConflictError,
   InsufficientSeatsError,
   InvalidIdempotencyKeyError,
   InvalidTicketQuantityError,
+  UnauthenticatedError,
   NotBookingOwnerError,
 };

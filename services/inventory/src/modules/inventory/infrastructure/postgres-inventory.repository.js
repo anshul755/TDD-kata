@@ -99,6 +99,64 @@ class PostgresInventoryRepository {
     if (!result.rowCount) return null;
     return { capacity: result.rows[0].capacity, availableSeats: result.rows[0].available_seats };
   }
+
+  async reserve(client, { reservationId, eventId, tickets }) {
+    const existing = await client.query(
+      `SELECT reservation_id, event_id, tickets, status
+         FROM inventory_reservations WHERE reservation_id = $1 FOR UPDATE`,
+      [reservationId],
+    );
+    if (existing.rowCount) {
+      const row = existing.rows[0];
+      if (row.event_id !== eventId || row.tickets !== tickets || row.status !== 'reserved') {
+        const { AppError } = require('../../../platform/errors');
+        throw new AppError('IDEMPOTENCY_CONFLICT', 'Reservation id was reused with different data.', 409);
+      }
+      return { ...(await this.findByEventId(client, eventId)), replayed: true };
+    }
+
+    const inventory = await client.query(
+      `UPDATE event_inventory
+          SET available_seats = available_seats - $2
+        WHERE event_id = $1 AND available_seats >= $2
+        RETURNING capacity, available_seats`,
+      [eventId, tickets],
+    );
+    if (!inventory.rowCount) {
+      const exists = await client.query('SELECT 1 FROM event_inventory WHERE event_id = $1', [eventId]);
+      if (!exists.rowCount) {
+        const { EventNotFoundError } = require('../../../platform/errors');
+        throw new EventNotFoundError();
+      }
+      const { InsufficientSeatsError } = require('../../../platform/errors');
+      throw new InsufficientSeatsError();
+    }
+    await client.query(
+      `INSERT INTO inventory_reservations (reservation_id, event_id, tickets, status)
+       VALUES ($1, $2, $3, 'reserved')`,
+      [reservationId, eventId, tickets],
+    );
+    return { capacity: inventory.rows[0].capacity, availableSeats: inventory.rows[0].available_seats, replayed: false };
+  }
+
+  async release(client, reservationId) {
+    const found = await client.query(
+      `SELECT reservation_id, event_id, tickets, status
+         FROM inventory_reservations WHERE reservation_id = $1 FOR UPDATE`,
+      [reservationId],
+    );
+    if (!found.rowCount || found.rows[0].status === 'released') return null;
+    const reservation = found.rows[0];
+    await client.query(
+      `UPDATE event_inventory SET available_seats = available_seats + $2 WHERE event_id = $1`,
+      [reservation.event_id, reservation.tickets],
+    );
+    await client.query(
+      `UPDATE inventory_reservations SET status = 'released', updated_at = now() WHERE reservation_id = $1`,
+      [reservationId],
+    );
+    return { eventId: reservation.event_id, tickets: reservation.tickets };
+  }
 }
 
 module.exports = { PostgresInventoryRepository };

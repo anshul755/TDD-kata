@@ -1,38 +1,108 @@
-const { timingSafeEqual } = require('node:crypto');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, timingSafeEqual } = require('node:crypto');
 const express = require('express');
 const { z } = require('zod');
+const { AppError } = require('./platform/errors');
+const { UnauthenticatedError } = require('./modules/bookings/domain/errors');
+
+const eventIdSchema = z.string().uuid();
+const bookBodySchema = z.object({ tickets: z.number().int().safe().min(1) }).strict();
 
 function safeEqual(value, expected) {
   if (typeof value !== 'string' || typeof expected !== 'string') return false;
-  const a = Buffer.from(value);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  const received = Buffer.from(value);
+  const configured = Buffer.from(expected);
+  return received.length === configured.length && timingSafeEqual(received, configured);
 }
 
-function createApp({ serviceToken, pool, bookingRepository }) {
+function authenticate(tokenService) {
+  return (req, res, next) => {
+    const match = req.get('authorization')?.match(/^Bearer\s+([^\s]+)$/i);
+    if (!match) return next(new UnauthenticatedError());
+    try {
+      const claims = tokenService.verify(match[1]);
+      if (typeof claims.sub !== 'string') throw new Error('Token subject is missing.');
+      req.auth = { userId: claims.sub, role: claims.role };
+      return next();
+    } catch {
+      return next(new UnauthenticatedError());
+    }
+  };
+}
+
+function createApp(container) {
   const app = express();
   app.disable('x-powered-by');
+  app.use(express.json({ limit: '100kb' }));
   app.use((req, res, next) => {
     req.id = req.get('x-request-id') || randomUUID();
     res.set('X-Request-Id', req.id);
-    if (!safeEqual(req.get('x-service-token'), serviceToken)) {
-      return res.status(401).json({ code: 'UNAUTHENTICATED', message: 'A valid service token is required.', requestId: req.id });
-    }
-    return next();
+    next();
   });
-  app.get('/internal/v1/events/:eventId/confirmed-booking-count', async (req, res) => {
-    const parsedId = z.string().uuid().safeParse(req.params.eventId);
-    if (!parsedId.success) return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'Event id must be a UUID.', requestId: req.id });
-    try {
-      const result = await pool.connect();
-      try {
-        const count = await bookingRepository.countConfirmedBookings(result, parsedId.data);
-        return res.json({ count });
-      } finally { result.release(); }
-    } catch {
-      return res.status(503).json({ code: 'SERVICE_UNAVAILABLE', message: 'Booking query is unavailable.', requestId: req.id });
+
+  app.post('/api/events/:eventId/book', authenticate(container.tokenService), async (req, res, next) => {
+    const eventId = eventIdSchema.safeParse(req.params.eventId);
+    const body = bookBodySchema.safeParse(req.body);
+    if (!eventId.success || !body.success) {
+      return next(new AppError('VALIDATION_ERROR', 'Booking request fields are invalid.', 400));
     }
+    try {
+      const result = await container.useCases.createBooking.execute({
+        eventId: eventId.data,
+        userId: req.auth.userId,
+        tickets: body.data.tickets,
+        idempotencyKey: req.get('idempotency-key'),
+        path: req.path,
+        correlationId: req.id,
+      });
+      if (result.replayed) res.set('Idempotent-Replayed', 'true');
+      return res.status(201).json(result.booking);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  app.get('/api/bookings/me', authenticate(container.tokenService), async (req, res, next) => {
+    let client;
+    try {
+      client = await container.pool.connect();
+      const items = await container.bookingRepository.listByUserId(client, req.auth.userId);
+      return res.json({ items });
+    } catch (error) {
+      return next(error);
+    } finally {
+      client?.release();
+    }
+  });
+
+  app.get('/internal/v1/events/:eventId/confirmed-booking-count', async (req, res, next) => {
+    if (!safeEqual(req.get('x-service-token'), container.serviceToken)) {
+      return next(new UnauthenticatedError());
+    }
+    const eventId = eventIdSchema.safeParse(req.params.eventId);
+    if (!eventId.success) return next(new AppError('VALIDATION_ERROR', 'Event id must be a UUID.', 400));
+    let client;
+    try {
+      client = await container.pool.connect();
+      const count = await container.bookingRepository.countConfirmedBookings(client, eventId.data);
+      return res.json({ count });
+    } catch (error) {
+      return next(error);
+    } finally {
+      client?.release();
+    }
+  });
+
+  app.use((req, res, next) => next(new AppError('NOT_FOUND', 'Route was not found.', 404)));
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    if (error.name === 'ZodError') error = new AppError('VALIDATION_ERROR', 'Request fields are invalid.', 400);
+    const httpStatus = error.httpStatus || 500;
+    if (httpStatus >= 500) container.logger?.error?.(error);
+    return res.status(httpStatus).json({
+      code: error.code || 'INTERNAL_ERROR',
+      message: error.httpStatus ? error.message : 'An unexpected error occurred.',
+      requestId: req.id,
+    });
   });
   return app;
 }
