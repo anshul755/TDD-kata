@@ -53,3 +53,24 @@ describe('API Gateway event creation route', () => {
     expect(response.body.code).toBe('SERVICE_UNAVAILABLE');
   });
 });
+
+describe('API Gateway event mutation routes', () => {
+  it('forwards PUT event updates preserving downstream status and response', async () => {
+    const body = { eventCode: 'SUMMER27' };
+    const fetchImpl = jest.fn().mockResolvedValue(new Response(JSON.stringify({ eventCode: 'SUMMER27' }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }));
+    const response = await request(gateway(fetchImpl)).put('/api/events/event-id').send(body);
+    expect(response.status).toBe(200);
+    expect(fetchImpl).toHaveBeenCalledWith('http://catalog:4102/api/events/event-id', expect.objectContaining({
+      method: 'PUT', body: JSON.stringify(body),
+    }));
+  });
+
+  it('forwards DELETE and preserves the no-content response', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    const response = await request(gateway(fetchImpl)).delete('/api/events/event-id');
+    expect(response.status).toBe(204);
+    expect(fetchImpl).toHaveBeenCalledWith('http://catalog:4102/api/events/event-id', expect.objectContaining({ method: 'DELETE' }));
+  });
+});
