@@ -6,6 +6,13 @@ import { AuthProvider } from '../AuthContext.jsx';
 import { loginRequest, registerRequest, changePasswordRequest } from '../auth-api.js';
 import { AppRoutes } from '../../../routes/AppRoutes.jsx';
 import { request } from '../../../api/http.js';
+import { listEvents, searchEvents } from '../../../api/events.js';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+vi.mock('../../../api/events.js', () => ({
+  listEvents: vi.fn(),
+  searchEvents: vi.fn(),
+}));
 
 vi.mock('../auth-api.js', () => ({
   loginRequest: vi.fn(),
@@ -32,14 +39,19 @@ function UnauthorizedRequestProbe() {
 }
 
 function renderApp(initialEntry = '/login', { withRequestProbe = false } = {}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <AuthProvider>
-        <AppRoutes />
-        {withRequestProbe && <UnauthorizedRequestProbe />}
-        <LocationProbe />
-      </AuthProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <AuthProvider>
+          <AppRoutes />
+          {withRequestProbe && <UnauthorizedRequestProbe />}
+          <LocationProbe />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -53,6 +65,8 @@ beforeEach(() => {
   loginRequest.mockReset();
   registerRequest.mockReset();
   changePasswordRequest.mockReset();
+  listEvents.mockReset().mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
+  searchEvents.mockReset().mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
 });
 
 afterEach(() => {
@@ -118,7 +132,7 @@ describe('authentication flows', () => {
     await user.type(screen.getByLabelText(/password/i), 'Pass1234');
     await user.click(screen.getByRole('button', { name: /create account/i }));
 
-    expect(await screen.findByRole('heading', { name: /upcoming events/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /events in your city/i })).toBeInTheDocument();
     expect(loginRequest).toHaveBeenCalledWith({ email: customer.email, password: 'Pass1234' });
   });
 
