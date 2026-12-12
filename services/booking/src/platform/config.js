@@ -13,6 +13,12 @@ const schema = z.object({
   BOOKING_PORT: z.coerce.number().int().min(1).max(65535).default(4104),
   MAX_TICKETS_PER_BOOKING: z.coerce.number().int().min(1).max(100).default(10),
   KAFKA_BROKERS: z.string().optional().default(''),
+  REDIS_URL: z.string().url().optional(),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  RATE_LIMIT_BOOKING_MAX: z.coerce.number().int().positive().default(30),
+  RATE_LIMIT_BOOKING_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+  RATE_LIMIT_CANCEL_MAX: z.coerce.number().int().positive().default(30),
+  RATE_LIMIT_CANCEL_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
 });
 
 const workerSchema = z.object({
@@ -49,6 +55,18 @@ function loadConfig(env = process.env) {
     port: value.BOOKING_PORT,
     maxTicketsPerBooking: value.MAX_TICKETS_PER_BOOKING,
     kafkaBrokers: value.KAFKA_BROKERS,
+    redisUrl: value.REDIS_URL,
+    logLevel: value.LOG_LEVEL,
+    rateLimits: Object.freeze({
+      booking: Object.freeze({
+        limit: value.RATE_LIMIT_BOOKING_MAX,
+        windowMs: value.RATE_LIMIT_BOOKING_WINDOW_MS,
+      }),
+      cancel: Object.freeze({
+        limit: value.RATE_LIMIT_CANCEL_MAX,
+        windowMs: value.RATE_LIMIT_CANCEL_WINDOW_MS,
+      }),
+    }),
   });
 }
 

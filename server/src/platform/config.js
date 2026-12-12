@@ -13,6 +13,14 @@ const configSchema = z.object({
   BOOKING_SERVICE_URL: z.string().url().default('http://localhost:4104'),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   REDIS_URL: z.string().url().optional(),
+  RATE_LIMIT_GLOBAL_MAX: z.coerce.number().int().positive().default(300),
+  RATE_LIMIT_GLOBAL_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+  RATE_LIMIT_LOGIN_MAX: z.coerce.number().int().positive().default(10),
+  RATE_LIMIT_LOGIN_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(15 * 60_000),
   KAFKA_BROKERS: z.string().optional(),
 });
 
@@ -48,6 +56,16 @@ function loadConfig(env = process.env) {
     bookingServiceUrl: values.BOOKING_SERVICE_URL,
     corsOrigins: parseList(values.CORS_ORIGINS),
     redisUrl: values.REDIS_URL,
+    rateLimits: Object.freeze({
+      global: Object.freeze({
+        limit: values.RATE_LIMIT_GLOBAL_MAX,
+        windowMs: values.RATE_LIMIT_GLOBAL_WINDOW_MS,
+      }),
+      login: Object.freeze({
+        limit: values.RATE_LIMIT_LOGIN_MAX,
+        windowMs: values.RATE_LIMIT_LOGIN_WINDOW_MS,
+      }),
+    }),
     kafkaBrokers: values.KAFKA_BROKERS ? parseList(values.KAFKA_BROKERS) : undefined,
   });
 }

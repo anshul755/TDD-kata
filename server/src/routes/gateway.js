@@ -1,8 +1,16 @@
 const { createEventCatalogRouter } = require('./events');
 const { createBookingRouter } = require('./bookings');
+const { createAuthRouter } = require('./auth');
 
-function createGatewayRouters(config) {
+function createGatewayRouters(config, { rateLimiters = {} } = {}) {
   return [
+    {
+      path: '/api/auth',
+      router: createAuthRouter({
+        baseUrl: config.identityServiceUrl,
+        loginLimiter: rateLimiters.loginLimiter,
+      }),
+    },
     {
       path: '/api/events',
       router: createEventCatalogRouter({

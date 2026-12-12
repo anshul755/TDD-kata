@@ -6,6 +6,7 @@ const { errorHandler } = require('./middleware/error-handler');
 const { notFound } = require('./middleware/not-found');
 const { requestId } = require('./middleware/request-id');
 const { createHealthRouter } = require('./routes/health');
+const { createRateLimiters } = require('./middleware/rate-limit');
 
 function mountRouter(app, entry) {
   if (entry && entry.router) {
@@ -16,8 +17,20 @@ function mountRouter(app, entry) {
   app.use(entry);
 }
 
-function createApp({ config, logger, readinessChecks = [], routers = [] }) {
+function createApp({
+  config,
+  logger,
+  redis = null,
+  rateLimiters,
+  readinessChecks = [],
+  routers = [],
+}) {
   const app = express();
+  const limits = rateLimiters || createRateLimiters({ redis, config, logger });
+  const checks = readinessChecks.slice();
+  if (redis && !checks.some(({ name }) => name === 'redis')) {
+    checks.push({ name: 'redis', required: false, check: () => redis.check() });
+  }
 
   app.disable('x-powered-by');
   app.use(helmet());
@@ -25,7 +38,8 @@ function createApp({ config, logger, readinessChecks = [], routers = [] }) {
   app.use(express.json({ limit: '100kb' }));
   app.use(requestId);
   app.use(pinoHttp({ logger, genReqId: (req) => req.id }));
-  app.use('/health', createHealthRouter(readinessChecks));
+  app.use('/api', limits.globalLimiter);
+  app.use('/health', createHealthRouter(checks));
 
   routers.forEach((entry) => mountRouter(app, entry));
 
