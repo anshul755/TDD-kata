@@ -16,7 +16,7 @@ function getTestPool() {
 }
 
 async function resetDb(pool = getTestPool()) {
-  await pool.query('TRUNCATE TABLE audit_log, processed_events, outbox_events, event_inventory, event_catalog_projection RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE TABLE audit_log, processed_events, outbox_events, inventory_reservations, event_inventory, event_catalog_projection RESTART IDENTITY CASCADE');
 }
 
 async function closeTestPool() {
