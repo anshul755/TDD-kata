@@ -6,6 +6,7 @@
   "scripts": {
     "migrate": "node scripts/migrate.js production",
     "migrate:test": "node scripts/migrate.js test",
+    "create-admin": "node scripts/create-admin.js",
     "start": "node src/server.js",
     "test": "jest --runInBand",
     "test:unit": "jest --runInBand --config jest.unit.config.js",

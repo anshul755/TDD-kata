@@ -4,6 +4,8 @@ const { JwtTokenService } = require('./modules/auth/infrastructure/jwt-token.ser
 const { PostgresUserRepository } = require('./modules/auth/infrastructure/postgres-user.repository');
 const { RegisterUserUseCase } = require('./modules/auth/application/register-user.use-case');
 const { LoginUseCase } = require('./modules/auth/application/login.use-case');
+const { ChangePasswordUseCase } = require('./modules/auth/application/change-password.use-case');
+const { ProvisionAdminUseCase } = require('./modules/auth/application/provision-admin.use-case');
 const { createAuthRouter } = require('./modules/auth/presentation/routes');
 const { authenticate } = require('./middleware/authenticate');
 
@@ -27,6 +29,16 @@ function buildContainer({ config, logger, pool, clock, passwordHasher }) {
     tokenService,
     dummyPasswordHash: DUMMY_PASSWORD_HASH,
   });
+  const changePasswordUseCase = new ChangePasswordUseCase({
+    userRepository,
+    passwordHasher: hasher,
+    clock,
+  });
+  const provisionAdminUseCase = new ProvisionAdminUseCase({
+    userRepository,
+    passwordHasher: hasher,
+    clock,
+  });
 
   return {
     config,
@@ -35,9 +47,21 @@ function buildContainer({ config, logger, pool, clock, passwordHasher }) {
     clock,
     tokenService,
     repositories: { users: userRepository },
-    useCases: { registerUser: registerUserUseCase, login: loginUseCase },
+    useCases: {
+      registerUser: registerUserUseCase,
+      login: loginUseCase,
+      changePassword: changePasswordUseCase,
+      provisionAdmin: provisionAdminUseCase,
+    },
     middleware: { authenticate: authenticate(tokenService) },
-    routers: { auth: createAuthRouter({ registerUserUseCase, loginUseCase }) },
+    routers: {
+      auth: createAuthRouter({
+        registerUserUseCase,
+        loginUseCase,
+        changePasswordUseCase,
+        authenticate: authenticate(tokenService),
+      }),
+    },
     readinessChecks: [
       {
         name: 'postgres',

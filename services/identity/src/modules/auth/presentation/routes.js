@@ -1,12 +1,17 @@
 const express = require('express');
 const { createAuthController } = require('./controller');
 
-function createAuthRouter({ registerUserUseCase, loginUseCase }) {
+function createAuthRouter({ registerUserUseCase, loginUseCase, changePasswordUseCase, authenticate }) {
   const router = express.Router();
-  const controller = createAuthController({ registerUserUseCase, loginUseCase });
+  const controller = createAuthController({
+    registerUserUseCase,
+    loginUseCase,
+    changePasswordUseCase,
+  });
 
   router.post('/register', controller.register);
   router.post('/login', controller.login);
+  router.post('/change-password', authenticate, controller.changePassword);
   return router;
 }
 

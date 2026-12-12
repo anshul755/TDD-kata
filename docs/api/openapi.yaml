@@ -174,19 +174,32 @@ paths:
         '204':
           description: Password changed; no response body.
         '400':
-          $ref: '#/components/responses/ValidationError'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          description: Current password is incorrect or password change is forbidden.
+          description: Request validation failed, the new password is weak, or it reuses the current password.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
-                code: FORBIDDEN
-                message: Current password is incorrect.
+                code: VALIDATION_ERROR
+                message: New password must be different from the current password.
                 requestId: req-123
+        '401':
+          description: Authentication is missing/invalid, or the current password is incorrect.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unauthenticated:
+                  value:
+                    code: UNAUTHENTICATED
+                    message: A valid bearer token is required.
+                    requestId: req-123
+                invalidCredentials:
+                  value:
+                    code: INVALID_CREDENTIALS
+                    message: Email or password is incorrect.
+                    requestId: req-123
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':

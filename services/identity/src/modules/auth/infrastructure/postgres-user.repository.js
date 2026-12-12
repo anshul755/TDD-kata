@@ -53,6 +53,28 @@ class PostgresUserRepository {
     return rows[0] ? this.toDomain(rows[0]) : null;
   }
 
+  async promoteToAdmin(id, updatedAt) {
+    const { rows } = await this.pool.query(
+      `UPDATE users
+       SET role = $2, must_change_password = true, updated_at = $3
+       WHERE id = $1
+       RETURNING ${USER_COLUMNS}`,
+      [id, 'admin', updatedAt],
+    );
+    return rows[0] ? this.toDomain(rows[0]) : null;
+  }
+
+  async updatePassword(id, passwordHash, updatedAt) {
+    const { rows } = await this.pool.query(
+      `UPDATE users
+       SET password_hash = $2, must_change_password = false, updated_at = $3
+       WHERE id = $1
+       RETURNING ${USER_COLUMNS}`,
+      [id, passwordHash, updatedAt],
+    );
+    return rows[0] ? this.toDomain(rows[0]) : null;
+  }
+
   toDomain(row) {
     return User.reconstitute({
       id: row.id,

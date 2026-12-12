@@ -30,6 +30,23 @@ class User {
     });
   }
 
+  static provisionAdmin({ name = 'Administrator', email, passwordHash }) {
+    const normalizedName = name instanceof UserName ? name : UserName.create(name);
+    const normalizedEmail = email instanceof Email ? email : Email.create(email);
+
+    if (typeof passwordHash !== 'string' || passwordHash.length === 0) {
+      throw new TypeError('passwordHash is required.');
+    }
+
+    return new User({
+      name: normalizedName,
+      email: normalizedEmail,
+      passwordHash,
+      role: ROLES.ADMIN,
+      mustChangePassword: true,
+    });
+  }
+
   static reconstitute({ id, name, email, passwordHash, role, mustChangePassword }) {
     return new User({
       id,

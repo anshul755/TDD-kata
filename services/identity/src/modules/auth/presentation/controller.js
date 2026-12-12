@@ -1,4 +1,4 @@
-const { loginSchema, registerUserSchema } = require('./schemas');
+const { changePasswordSchema, loginSchema, registerUserSchema } = require('./schemas');
 
 function toPublicUser(user) {
   return {
@@ -10,7 +10,7 @@ function toPublicUser(user) {
   };
 }
 
-function createAuthController({ registerUserUseCase, loginUseCase }) {
+function createAuthController({ registerUserUseCase, loginUseCase, changePasswordUseCase }) {
   return {
     register: async (req, res, next) => {
       try {
@@ -35,6 +35,15 @@ function createAuthController({ registerUserUseCase, loginUseCase }) {
           expiresIn: result.expiresIn,
           user: toPublicUser(result.user),
         });
+      } catch (error) {
+        next(error);
+      }
+    },
+    changePassword: async (req, res, next) => {
+      try {
+        const command = changePasswordSchema.parse(req.body);
+        await changePasswordUseCase.execute({ userId: req.auth.userId, ...command });
+        res.status(204).end();
       } catch (error) {
         next(error);
       }

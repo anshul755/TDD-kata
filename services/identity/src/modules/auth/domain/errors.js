@@ -34,12 +34,19 @@ class InvalidCredentialsError extends AppError {
   }
 }
 
+class PasswordReuseError extends AppError {
+  constructor() {
+    super('VALIDATION_ERROR', 'New password must be different from the current password.', 400);
+  }
+}
+
 module.exports = {
   EmailTakenError,
   ForbiddenError,
   InvalidCredentialsError,
   InvalidEmailError,
   InvalidUserNameError,
+  PasswordReuseError,
   UnauthenticatedError,
   WeakPasswordError,
 };
