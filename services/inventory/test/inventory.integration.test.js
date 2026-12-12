@@ -34,6 +34,23 @@ describe('Inventory schema constraints', () => {
   });
 });
 
+describe('PostgresInventoryRepository', () => {
+  it('initializes inventory using the caller transaction client', async () => {
+    const { PostgresInventoryRepository } = require('../src/modules/inventory/infrastructure/postgres-inventory.repository');
+    const eventId = randomUUID();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await new PostgresInventoryRepository().insert(client, { eventId, capacity: 7 });
+      await client.query('COMMIT');
+    } finally {
+      client.release();
+    }
+    const result = await pool.query('SELECT capacity, available_seats FROM event_inventory WHERE event_id = $1', [eventId]);
+    expect(result.rows).toEqual([{ capacity: 7, available_seats: 7 }]);
+  });
+});
+
 describe('Inventory outbox transaction', () => {
   it('persists a SeatsAdded event only when the local transaction commits', async () => {
     const { buildEvent } = require('../src/modules/messaging/domain/event-envelope');
