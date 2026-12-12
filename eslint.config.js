@@ -14,7 +14,13 @@ module.exports = [
     ],
   },
   {
-    files: ['eslint.config.js', 'scripts/**/*.js', 'packages/**/*.js', 'playwright.config.js', 'tests/e2e/**/*.js'],
+    files: [
+      'eslint.config.js',
+      'scripts/**/*.js',
+      'packages/**/*.js',
+      'playwright.config.js',
+      'tests/e2e/**/*.js',
+    ],
     languageOptions: {
       globals: globals.node,
     },
@@ -23,6 +29,13 @@ module.exports = [
     files: ['tests/e2e/**/*.js'],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },
+    },
+  },
+  {
+    files: ['tests/performance/**/*.js'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: { ...globals.node, __VU: 'readonly', __ITER: 'readonly', open: 'readonly' },
     },
   },
   js.configs.recommended,

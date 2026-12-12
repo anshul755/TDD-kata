@@ -1,0 +1,1 @@
+NOT RUN: Docker services and app servers were unavailable; k6 is not installed. No raw mixed-workload samples exist.
