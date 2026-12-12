@@ -12,6 +12,7 @@ const schema = z.object({
   JWT_AUDIENCE: z.string().min(1),
   BOOKING_PORT: z.coerce.number().int().min(1).max(65535).default(4104),
   MAX_TICKETS_PER_BOOKING: z.coerce.number().int().min(1).max(100).default(10),
+  KAFKA_BROKERS: z.string().optional().default(''),
 });
 
 function loadConfig(env = process.env) {
@@ -33,6 +34,7 @@ function loadConfig(env = process.env) {
     jwtAudience: value.JWT_AUDIENCE,
     port: value.BOOKING_PORT,
     maxTicketsPerBooking: value.MAX_TICKETS_PER_BOOKING,
+    kafkaBrokers: value.KAFKA_BROKERS,
   });
 }
 

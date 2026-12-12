@@ -34,7 +34,7 @@ const kafkaAvailable = Boolean(process.env.KAFKA_BROKERS);
 const kafkaTest = kafkaAvailable ? it : it.skip;
 
 describe('Booking outbox relay Kafka integration', () => {
-  kafkaTest('publishes an envelope that a Kafka consumer can read', async () => {
+  kafkaTest(kafkaAvailable ? 'publishes an envelope that a Kafka consumer can read' : 'skips Kafka integration because KAFKA_BROKERS is unset', async () => {
     const pool = getPool();
     await pool.query(`
       INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, version, payload, correlation_id)
@@ -45,24 +45,26 @@ describe('Booking outbox relay Kafka integration', () => {
     const kafka = new Kafka({ clientId: 'event-ticket-test', brokers, retry: { retries: 1 } });
     const producer = kafka.producer({ idempotent: true, maxInFlightRequests: 1 });
     const consumer = kafka.consumer({ groupId: `booking-relay-test-${Date.now()}` });
+    let timeout;
+    let resolveMessage;
     const received = new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('Timed out waiting for Kafka test record.')), 5000);
-      consumer.run({ eachMessage: async ({ message }) => {
-        clearTimeout(timeout);
-        resolve(JSON.parse(message.value.toString()));
-      } }).catch(reject);
+      resolveMessage = resolve;
+      timeout = setTimeout(() => reject(new Error('Timed out waiting for Kafka test record.')), 5000);
     });
     try {
       await producer.connect();
       await consumer.connect();
       await consumer.subscribe({ topic: TOPICS.BOOKING, fromBeginning: false });
+      await consumer.run({ eachMessage: async ({ message }) => {
+        clearTimeout(timeout);
+        resolveMessage(JSON.parse(message.value.toString()));
+      } });
       await publishBatch({ pool, producer, batchSize: 1 });
       expect(await received).toMatchObject({ eventId: 'e0000000-0000-4000-8000-000000000099', eventType: 'BookingConfirmed' });
     } finally {
+      clearTimeout(timeout);
       await consumer.disconnect().catch(() => undefined);
       await producer.disconnect().catch(() => undefined);
     }
   });
-
-  if (!kafkaAvailable) it('skips the broker test because KAFKA_BROKERS is unset', () => {});
 });

@@ -8,7 +8,7 @@ module.exports = [
     ignores: ['**/node_modules/**', '**/dist/**', '**/coverage/**'],
   },
   {
-    files: ['eslint.config.js'],
+    files: ['eslint.config.js', 'scripts/**/*.js', 'packages/**/*.js'],
     languageOptions: {
       globals: globals.node,
     },
