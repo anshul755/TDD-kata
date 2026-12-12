@@ -5,6 +5,9 @@ const { Writable } = require('node:stream');
 const { createApp } = require('../../app');
 const { createLogger } = require('../../platform/logger');
 const { AppError } = require('../../platform/errors');
+const { createLogger: createIdentityLogger } = require('../../../../services/identity/src/platform/logger');
+const { createLogger: createCatalogLogger } = require('../../../../services/event-catalog/src/platform/logger');
+const { createLogger: createBookingLogger } = require('../../../../services/booking/src/platform/logger');
 
 function createSecurityApp() {
   const router = express.Router();
@@ -101,5 +104,36 @@ describe('Gateway API security checks', () => {
     expect(logOutput).not.toContain('security-test-password');
     expect(logOutput).not.toContain('security-test-hash');
     expect(logOutput).not.toContain('nested-security-token');
+  });
+
+  it('redacts credential fields consistently in every service logger', async () => {
+    const loggerFactories = [
+      (output) => createIdentityLogger({}, output),
+      (output) => createCatalogLogger('info', output),
+      (output) => createBookingLogger({}, output),
+    ];
+    const credentialFields = {
+      authorization: 'Bearer service-security-token',
+      password: 'service-security-password',
+      passwordHash: 'service-security-password-hash',
+      password_hash: 'service-security-password-hash-snake',
+      req: { headers: { authorization: 'Bearer service-nested-token' }, body: { password: 'nested-password' } },
+    };
+
+    for (const createServiceLogger of loggerFactories) {
+      const lines = [];
+      const output = new Writable({
+        write(chunk, _encoding, callback) {
+          lines.push(chunk.toString());
+          callback();
+        },
+      });
+      const streamLogger = createServiceLogger(output);
+      streamLogger.info(credentialFields, 'service security test');
+      await new Promise((resolve) => streamLogger.flush(resolve));
+      const logOutput = lines.join('');
+      expect(logOutput).toContain('service security test');
+      expect(logOutput).not.toMatch(/service-security|nested-password/);
+    }
   });
 });
