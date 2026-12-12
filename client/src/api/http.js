@@ -1,18 +1,24 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
 let tokenGetter = () => undefined;
+let unauthorizedHandler = () => undefined;
 
 export class ApiError extends Error {
-  constructor({ status, code, message, requestId }) {
+  constructor({ status, code, message, requestId, details }) {
     super(message || 'The request could not be completed.');
     this.name = 'ApiError';
     this.status = status;
     this.code = code || 'API_ERROR';
     this.requestId = requestId;
+    this.details = details;
   }
 }
 
 export function setTokenGetter(getter) {
   tokenGetter = typeof getter === 'function' ? getter : () => undefined;
+}
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = typeof handler === 'function' ? handler : () => undefined;
 }
 
 export async function request(path, options = {}) {
@@ -38,11 +44,13 @@ export async function request(path, options = {}) {
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 401 && token) unauthorizedHandler();
     throw new ApiError({
       status: response.status,
       code: payload.code,
       message: payload.message,
       requestId: payload.requestId,
+      details: payload.details,
     });
   }
 

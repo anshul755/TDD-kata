@@ -1,17 +1,22 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from '../components/Layout.jsx';
-import { Admin, Events, Home, Login, MyBookings, NotFound, Register } from '../pages/Pages.jsx';
+import { ChangePasswordPage } from '../features/auth/pages/ChangePasswordPage.jsx';
+import { LoginPage } from '../features/auth/pages/LoginPage.jsx';
+import { RegisterPage } from '../features/auth/pages/RegisterPage.jsx';
+import { Admin, Events, Home, MyBookings, NotFound } from '../pages/Pages.jsx';
+import { ProtectedRoute } from './ProtectedRoute.jsx';
 
 export function AppRoutes() {
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Home />} />
-        <Route path="login" element={<Login />} />
-        <Route path="register" element={<Register />} />
-        <Route path="events" element={<Events />} />
-        <Route path="bookings" element={<MyBookings />} />
-        <Route path="admin" element={<Admin />} />
+        <Route path="login" element={<LoginPage />} />
+        <Route path="register" element={<RegisterPage />} />
+        <Route path="events" element={<ProtectedRoute><Events /></ProtectedRoute>} />
+        <Route path="bookings" element={<ProtectedRoute><MyBookings /></ProtectedRoute>} />
+        <Route path="change-password" element={<ProtectedRoute><ChangePasswordPage /></ProtectedRoute>} />
+        <Route path="admin" element={<ProtectedRoute adminOnly><Admin /></ProtectedRoute>} />
         <Route path="not-found" element={<NotFound />} />
         <Route path="*" element={<Navigate replace to="/not-found" />} />
       </Route>
