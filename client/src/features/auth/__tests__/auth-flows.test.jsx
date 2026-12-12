@@ -1,0 +1,192 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { AuthProvider } from '../AuthContext.jsx';
+import { loginRequest, registerRequest, changePasswordRequest } from '../auth-api.js';
+import { AppRoutes } from '../../../routes/AppRoutes.jsx';
+import { request } from '../../../api/http.js';
+
+vi.mock('../auth-api.js', () => ({
+  loginRequest: vi.fn(),
+  registerRequest: vi.fn(),
+  changePasswordRequest: vi.fn(),
+}));
+
+const customer = {
+  id: 'user-1',
+  name: 'Asha Rao',
+  email: 'asha@example.com',
+  role: 'customer',
+  mustChangePassword: false,
+};
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output aria-label="Current route">{location.pathname}</output>;
+}
+
+function UnauthorizedRequestProbe() {
+  const run = () => request('/api/bookings/me').catch(() => undefined);
+  return <button onClick={run} type="button">Simulate expired session</button>;
+}
+
+function renderApp(initialEntry = '/login', { withRequestProbe = false } = {}) {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <AuthProvider>
+        <AppRoutes />
+        {withRequestProbe && <UnauthorizedRequestProbe />}
+        <LocationProbe />
+      </AuthProvider>
+    </MemoryRouter>,
+  );
+}
+
+async function submitLogin(user, { email = customer.email, password = 'Pass1234' } = {}) {
+  await user.type(screen.getByLabelText(/email/i), email);
+  await user.type(screen.getByLabelText(/password/i), password);
+  await user.click(screen.getByRole('button', { name: /log in/i }));
+}
+
+beforeEach(() => {
+  loginRequest.mockReset();
+  registerRequest.mockReset();
+  changePasswordRequest.mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('authentication flows', () => {
+  it('logs in and navigates to the requested protected page', async () => {
+    const user = userEvent.setup();
+    loginRequest.mockResolvedValue({ accessToken: 'memory-token', user: customer });
+    renderApp('/bookings');
+
+    await submitLogin(user);
+
+    expect(await screen.findByRole('heading', { name: /your bookings/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /log out/i })).toBeInTheDocument();
+  });
+
+  it('shows a friendly invalid-credentials message on login failure', async () => {
+    const user = userEvent.setup();
+    loginRequest.mockRejectedValue({ code: 'INVALID_CREDENTIALS', status: 401 });
+    renderApp();
+
+    await submitLogin(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/email or password/i);
+  });
+
+  it('shows live password policy hints and validates registration', async () => {
+    const user = userEvent.setup();
+    renderApp('/register');
+    await user.type(screen.getByLabelText(/name/i), 'Asha Rao');
+    await user.type(screen.getByLabelText(/email/i), customer.email);
+    await user.type(screen.getByLabelText(/password/i), 'weak');
+
+    expect(screen.getByText(/at least 8 characters/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/password/i);
+    expect(registerRequest).not.toHaveBeenCalled();
+  });
+
+  it('maps EMAIL_TAKEN to a friendly registration message', async () => {
+    const user = userEvent.setup();
+    registerRequest.mockRejectedValue({ code: 'EMAIL_TAKEN', status: 409 });
+    renderApp('/register');
+    await user.type(screen.getByLabelText(/name/i), 'Asha Rao');
+    await user.type(screen.getByLabelText(/email/i), customer.email);
+    await user.type(screen.getByLabelText(/password/i), 'Pass1234');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/already has an account/i);
+  });
+
+  it('logs in automatically after a successful registration', async () => {
+    const user = userEvent.setup();
+    registerRequest.mockResolvedValue({ user: customer });
+    loginRequest.mockResolvedValue({ accessToken: 'memory-token', user: customer });
+    renderApp('/register');
+    await user.type(screen.getByLabelText(/name/i), 'Asha Rao');
+    await user.type(screen.getByLabelText(/email/i), customer.email);
+    await user.type(screen.getByLabelText(/password/i), 'Pass1234');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+
+    expect(await screen.findByRole('heading', { name: /upcoming events/i })).toBeInTheDocument();
+    expect(loginRequest).toHaveBeenCalledWith({ email: customer.email, password: 'Pass1234' });
+  });
+
+  it('redirects an unauthenticated user away from protected routes', async () => {
+    renderApp('/bookings');
+
+    expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument();
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/login');
+  });
+
+  it('shows Forbidden when a customer follows an admin route', async () => {
+    const user = userEvent.setup();
+    loginRequest.mockResolvedValue({ accessToken: 'memory-token', user: customer });
+    renderApp('/admin');
+    await submitLogin(user);
+
+    expect(await screen.findByRole('heading', { name: /forbidden/i })).toBeInTheDocument();
+  });
+
+  it('logs out and clears the in-memory session', async () => {
+    const user = userEvent.setup();
+    loginRequest.mockResolvedValue({ accessToken: 'memory-token', user: customer });
+    renderApp();
+    await submitLogin(user);
+    await user.click(await screen.findByRole('button', { name: /log out/i }));
+
+    expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /my bookings/i })).not.toBeInTheDocument();
+  });
+
+  it('routes must-change-password users to the password form', async () => {
+    const user = userEvent.setup();
+    loginRequest.mockResolvedValue({
+      accessToken: 'memory-token',
+      user: { ...customer, mustChangePassword: true },
+    });
+    renderApp('/events');
+    await submitLogin(user);
+
+    expect(await screen.findByRole('heading', { name: /change your password/i })).toBeInTheDocument();
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/change-password');
+  });
+
+  it('never writes an access token to browser storage', async () => {
+    const user = userEvent.setup();
+    const storageWrite = vi.spyOn(Storage.prototype, 'setItem');
+    loginRequest.mockResolvedValue({ accessToken: 'memory-token', user: customer });
+    renderApp();
+    await submitLogin(user);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /log out/i })).toBeInTheDocument());
+    expect(storageWrite).not.toHaveBeenCalled();
+  });
+
+  it('clears auth and redirects with a Session expired message on an authenticated 401', async () => {
+    const user = userEvent.setup();
+    loginRequest.mockResolvedValue({ accessToken: 'memory-token', user: customer });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ code: 'UNAUTHENTICATED', message: 'Expired', requestId: 'req-1' }),
+    }));
+    renderApp('/login', { withRequestProbe: true });
+    await submitLogin(user);
+    await user.click(await screen.findByRole('button', { name: /simulate expired session/i }));
+
+    expect(await screen.findByText(/session expired/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/login');
+    expect(screen.queryByRole('button', { name: /log out/i })).not.toBeInTheDocument();
+  });
+});
