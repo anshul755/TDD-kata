@@ -90,3 +90,31 @@ describe('API Gateway event discovery routes', () => {
     expect(fetchImpl.mock.calls[1][1].headers.Authorization).toBe('Bearer user-token');
   });
 });
+
+describe('API Gateway add-seats route', () => {
+  it('forwards add-seats requests to Inventory with bearer and request id', async () => {
+    const event = { id: 'event-id', capacity: 20, availableSeats: 15 };
+    const fetchImpl = jest.fn().mockResolvedValue(new Response(JSON.stringify(event), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }));
+    const app = createApp({
+      config: { corsOrigins: [] },
+      logger: pino({ level: 'silent' }),
+      routers: [{
+        path: '/api/events',
+        router: createEventCatalogRouter({
+          baseUrl: 'http://catalog:4102', inventoryBaseUrl: 'http://inventory:4103', fetchImpl,
+        }),
+      }],
+    });
+    const response = await request(app).post('/api/events/event-id/add-seats')
+      .set('Authorization', 'Bearer admin-token').set('X-Request-Id', 'request-1').send({ seats: 5 });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(event);
+    expect(fetchImpl).toHaveBeenCalledWith('http://inventory:4103/api/events/event-id/add-seats', expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({ Authorization: 'Bearer admin-token', 'X-Request-Id': 'request-1' }),
+      body: JSON.stringify({ seats: 5 }),
+    }));
+  });
+});
