@@ -1,0 +1,85 @@
+const { withTransaction } = require('../src/platform/db');
+const { buildContainer } = require('../src/container');
+
+function createPool() {
+  const client = {
+    query: jest.fn().mockResolvedValue({ rows: [] }),
+    release: jest.fn(),
+  };
+
+  return {
+    client,
+    pool: { connect: jest.fn().mockResolvedValue(client) },
+  };
+}
+
+describe('withTransaction', () => {
+  it('commits the transaction and releases the client when the callback succeeds', async () => {
+    const { pool, client } = createPool();
+    const value = await withTransaction(pool, async (transactionClient) => {
+      expect(transactionClient).toBe(client);
+      return 'created';
+    });
+
+    expect(value).toBe('created');
+    expect(client.query.mock.calls.map(([sql]) => sql)).toEqual(['BEGIN', 'COMMIT']);
+    expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('rolls back and releases the client when the callback throws', async () => {
+    const { pool, client } = createPool();
+    const failure = new Error('write failed');
+
+    await expect(withTransaction(pool, async () => { throw failure; })).rejects.toBe(failure);
+
+    expect(client.query.mock.calls.map(([sql]) => sql)).toEqual(['BEGIN', 'ROLLBACK']);
+    expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the client even when COMMIT fails and attempts a rollback', async () => {
+    const { pool, client } = createPool();
+    client.query.mockImplementation(async (sql) => {
+      if (sql === 'COMMIT') throw new Error('commit failed');
+      return { rows: [] };
+    });
+
+    await expect(withTransaction(pool, async () => 'value')).rejects.toThrow('commit failed');
+
+    expect(client.query.mock.calls.map(([sql]) => sql)).toEqual([
+      'BEGIN',
+      'COMMIT',
+      'ROLLBACK',
+    ]);
+    expect(client.release).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('buildContainer', () => {
+  it('returns its dependencies with empty repositories and use cases', () => {
+    const dependencies = {
+      config: { port: 4101 },
+      logger: { info: jest.fn() },
+      pool: { query: jest.fn().mockResolvedValue({ rows: [{ '?column?': 1 }] }) },
+      clock: { now: jest.fn(() => new Date('2026-01-01T00:00:00.000Z')) },
+    };
+
+    const container = buildContainer(dependencies);
+
+    expect(container.config).toBe(dependencies.config);
+    expect(container.logger).toBe(dependencies.logger);
+    expect(container.pool).toBe(dependencies.pool);
+    expect(container.clock).toBe(dependencies.clock);
+    expect(container.repositories).toEqual({});
+    expect(container.useCases).toEqual({});
+    expect(container.readinessChecks).toHaveLength(1);
+  });
+
+  it('wires a readiness check to the Identity-owned pool', async () => {
+    const pool = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+    const container = buildContainer({ config: {}, logger: {}, pool, clock: {} });
+
+    await container.readinessChecks[0].check();
+
+    expect(pool.query).toHaveBeenCalledWith('SELECT 1');
+  });
+});

@@ -1,0 +1,33 @@
+{
+  "name": "event-ticket-identity",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/server.js",
+  "scripts": {
+    "migrate": "node-pg-migrate up --migrations-dir migrations --database-url-var IDENTITY_DATABASE_URL",
+    "migrate:test": "node-pg-migrate up --migrations-dir migrations --database-url-var IDENTITY_TEST_DATABASE_URL",
+    "start": "node src/server.js",
+    "test": "jest --runInBand",
+    "test:unit": "jest --runInBand --config jest.unit.config.js",
+    "test:coverage": "jest --runInBand --coverage"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.6.1",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "node-pg-migrate": "^9.0.1",
+    "pg": "^8.23.1",
+    "pino": "^9.6.0",
+    "pino-http": "^10.4.0"
+  },
+  "devDependencies": {
+    "jest": "^30.0.5",
+    "supertest": "^7.1.4"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "coverageDirectory": "coverage",
+    "globalSetup": "<rootDir>/test/global-setup.js"
+  }
+}

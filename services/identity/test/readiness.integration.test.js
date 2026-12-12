@@ -1,0 +1,44 @@
+const { Pool } = require('pg');
+const request = require('supertest');
+const { createApp } = require('../src/app');
+const { getTestPool } = require('./helpers/db');
+
+describe('Identity readiness', () => {
+  let testPool;
+
+  beforeAll(() => {
+    testPool = getTestPool();
+  });
+
+  afterAll(async () => {
+    await testPool?.end();
+  });
+
+  it('returns 503 when the Identity database is unreachable', async () => {
+    const unavailablePool = new Pool({
+      connectionString: 'postgres://etb:etb_dev_password@127.0.0.1:1/unreachable',
+      connectionTimeoutMillis: 100,
+      max: 1,
+    });
+    const app = createApp({ pool: unavailablePool });
+
+    try {
+      const response = await request(app).get('/health/ready');
+      expect(response.status).toBe(503);
+      expect(response.body.status).toBe('unavailable');
+    } finally {
+      await unavailablePool.end();
+    }
+  });
+
+  it('returns 200 when the Identity test database is available', async () => {
+    const app = createApp({ pool: testPool });
+    const response = await request(app).get('/health/ready');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      status: 'ok',
+      checks: [{ name: 'postgres', status: 'ok' }],
+    });
+  });
+});
