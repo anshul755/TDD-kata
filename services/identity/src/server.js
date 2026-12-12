@@ -16,7 +16,7 @@ function startIdentityService() {
   const logger = createLogger(config);
   const pool = createPool(config);
   const container = buildContainer({ config, logger, pool, clock: systemClock });
-  const app = createApp({ logger: container.logger, readinessChecks: container.readinessChecks });
+  const app = createApp(container);
   const server = app.listen(config.port, () => {
     logger.info({ port: config.port }, 'Identity service listening');
   });

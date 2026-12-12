@@ -3,7 +3,8 @@ const { ROLES } = require('./roles');
 const { UserName } = require('./user-name');
 
 class User {
-  constructor({ name, email, passwordHash, role, mustChangePassword }) {
+  constructor({ id = null, name, email, passwordHash, role, mustChangePassword }) {
+    this.id = id;
     this.name = name;
     this.email = email;
     this.passwordHash = passwordHash;
@@ -26,6 +27,17 @@ class User {
       passwordHash,
       role: ROLES.CUSTOMER,
       mustChangePassword: false,
+    });
+  }
+
+  static reconstitute({ id, name, email, passwordHash, role, mustChangePassword }) {
+    return new User({
+      id,
+      name: name instanceof UserName ? name : UserName.create(name),
+      email: email instanceof Email ? email : Email.create(email),
+      passwordHash,
+      role,
+      mustChangePassword,
     });
   }
 }

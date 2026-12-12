@@ -12,6 +12,7 @@
     "test:coverage": "jest --runInBand --coverage"
   },
   "dependencies": {
+    "argon2": "^0.45.2",
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
@@ -19,7 +20,8 @@
     "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1",
     "pino": "^9.6.0",
-    "pino-http": "^10.4.0"
+    "pino-http": "^10.4.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "jest": "^30.0.5",

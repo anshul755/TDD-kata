@@ -1,0 +1,30 @@
+const { ZodError } = require('zod');
+const { AppError } = require('../platform/errors');
+
+function errorHandler(error, req, res, next) {
+  if (res.headersSent) return next(error);
+
+  if (error instanceof ZodError) {
+    return res.status(400).json({
+      code: 'VALIDATION_ERROR',
+      message: 'Request validation failed.',
+      requestId: req.id,
+    });
+  }
+
+  if (error instanceof AppError) {
+    return res.status(error.httpStatus).json({
+      code: error.code,
+      message: error.message,
+      requestId: req.id,
+    });
+  }
+
+  return res.status(500).json({
+    code: 'INTERNAL_ERROR',
+    message: 'An unexpected error occurred.',
+    requestId: req.id,
+  });
+}
+
+module.exports = { errorHandler };
