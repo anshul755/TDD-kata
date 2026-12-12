@@ -1,4 +1,5 @@
 const { CreateBookingUseCase } = require('./modules/bookings/application/create-booking.use-case');
+const { CancelBookingUseCase } = require('./modules/bookings/application/cancel-booking.use-case');
 const { PostgresBookingRepository } = require('./modules/bookings/infrastructure/postgres-booking.repository');
 const { CatalogQuoteClient } = require('./modules/bookings/infrastructure/catalog-quote.client');
 const { InventoryReservationClient } = require('./modules/bookings/infrastructure/inventory-reservation.client');
@@ -25,6 +26,16 @@ function buildContainer({ config, pool, clock = systemClock, logger = { error: (
     clock,
     maxTicketsPerBooking: config.maxTicketsPerBooking,
   });
+  const cancelBooking = new CancelBookingUseCase({
+    bookingRepository,
+    outboxRepository,
+    transaction,
+    inventoryClient: new InventoryReservationClient({
+      baseUrl: config.inventoryUrl,
+      serviceToken: config.inventoryServiceToken,
+    }),
+    clock,
+  });
   return {
     config,
     pool,
@@ -37,7 +48,7 @@ function buildContainer({ config, pool, clock = systemClock, logger = { error: (
       clock,
     }),
     bookingRepository,
-    useCases: { createBooking },
+    useCases: { createBooking, cancelBooking },
     transaction,
     clock,
   };

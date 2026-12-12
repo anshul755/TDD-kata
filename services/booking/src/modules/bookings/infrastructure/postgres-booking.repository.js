@@ -129,6 +129,80 @@ class PostgresBookingRepository {
     return result.rows[0] ? this.mapBooking(result.rows[0]) : null;
   }
 
+  async findByIdForUpdate(client, bookingId) {
+    const result = await client.query(
+      `SELECT id, event_id, user_id, tickets, unit_price_minor, total_price_minor,
+              currency, status, booked_at, cancelled_at, event_name, event_code, starts_at,
+              reservation_id
+         FROM bookings WHERE id = $1 FOR UPDATE`,
+      [bookingId],
+    );
+    if (!result.rows[0]) return null;
+    const booking = this.mapBooking(result.rows[0]);
+    return { ...booking, userId: result.rows[0].user_id, reservationId: result.rows[0].reservation_id };
+  }
+
+  async findCancellationForUpdate(client, bookingId) {
+    const result = await client.query(
+      `SELECT id, booking_id, reservation_id, event_id, user_id, tickets, requested_at, status
+         FROM booking_cancellations WHERE booking_id = $1 FOR UPDATE`,
+      [bookingId],
+    );
+    const row = result.rows[0];
+    return row && {
+      id: row.id,
+      bookingId: row.booking_id,
+      reservationId: row.reservation_id,
+      eventId: row.event_id,
+      userId: row.user_id,
+      tickets: row.tickets,
+      requestedAt: row.requested_at instanceof Date ? row.requested_at : new Date(row.requested_at),
+      status: row.status,
+    };
+  }
+
+  async createCancellation(client, cancellation) {
+    const result = await client.query(
+      `INSERT INTO booking_cancellations
+        (id, booking_id, reservation_id, event_id, user_id, tickets, requested_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       RETURNING id, booking_id, reservation_id, event_id, user_id, tickets, requested_at, status`,
+      [cancellation.id, cancellation.bookingId, cancellation.reservationId, cancellation.eventId,
+        cancellation.userId, cancellation.tickets, cancellation.requestedAt],
+    );
+    const row = result.rows[0];
+    return {
+      id: row.id,
+      bookingId: row.booking_id,
+      reservationId: row.reservation_id,
+      eventId: row.event_id,
+      userId: row.user_id,
+      tickets: row.tickets,
+      requestedAt: row.requested_at instanceof Date ? row.requested_at : new Date(row.requested_at),
+      status: row.status,
+    };
+  }
+
+  async cancel(client, bookingId, cancelledAt) {
+    const result = await client.query(
+      `UPDATE bookings SET status = 'cancelled', cancelled_at = $2
+        WHERE id = $1 AND status = 'confirmed'
+        RETURNING id, event_id, tickets, unit_price_minor, total_price_minor, currency,
+                  booked_at, status, cancelled_at, event_name, event_code, starts_at`,
+      [bookingId, cancelledAt],
+    );
+    return result.rows[0] ? this.mapBooking(result.rows[0]) : null;
+  }
+
+  async completeCancellation(client, bookingId, completedAt) {
+    await client.query(
+      `UPDATE booking_cancellations
+          SET status = 'completed', completed_at = $2, updated_at = now()
+        WHERE booking_id = $1 AND status = 'pending'`,
+      [bookingId, completedAt],
+    );
+  }
+
   async storeIdempotencyResponse(client, idempotencyKeyId, status, body) {
     if (!idempotencyKeyId) return;
     await client.query(

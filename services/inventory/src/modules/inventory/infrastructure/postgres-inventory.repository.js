@@ -147,10 +147,20 @@ class PostgresInventoryRepository {
     );
     if (!found.rowCount || found.rows[0].status === 'released') return null;
     const reservation = found.rows[0];
-    await client.query(
-      `UPDATE event_inventory SET available_seats = available_seats + $2 WHERE event_id = $1`,
+    const restored = await client.query(
+      `UPDATE event_inventory
+          SET available_seats = available_seats + $2
+        WHERE event_id = $1 AND available_seats <= capacity - $2
+        RETURNING available_seats, capacity`,
       [reservation.event_id, reservation.tickets],
     );
+    if (!restored.rowCount) {
+      throw new AppError(
+        'INVENTORY_INVARIANT_VIOLATION',
+        'Releasing this reservation would exceed event capacity.',
+        500,
+      );
+    }
     await client.query(
       `UPDATE inventory_reservations SET status = 'released', updated_at = now() WHERE reservation_id = $1`,
       [reservationId],

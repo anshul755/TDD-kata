@@ -5,6 +5,7 @@ const { AppError } = require('./platform/errors');
 const { UnauthenticatedError } = require('./modules/bookings/domain/errors');
 
 const eventIdSchema = z.string().uuid();
+const bookingIdSchema = z.string().uuid();
 const bookBodySchema = z.object({ tickets: z.number().int().safe().min(1) }).strict();
 
 function safeEqual(value, expected) {
@@ -71,6 +72,23 @@ function createApp(container) {
       return next(error);
     } finally {
       client?.release();
+    }
+  });
+
+  app.post('/api/bookings/:id/cancel', authenticate(container.tokenService), async (req, res, next) => {
+    const bookingId = bookingIdSchema.safeParse(req.params.id);
+    if (!bookingId.success) {
+      return next(new AppError('VALIDATION_ERROR', 'Booking id must be a UUID.', 400));
+    }
+    try {
+      const booking = await container.useCases.cancelBooking.execute({
+        bookingId: bookingId.data,
+        userId: req.auth.userId,
+        correlationId: req.id,
+      });
+      return res.status(200).json(booking);
+    } catch (error) {
+      return next(error);
     }
   });
 

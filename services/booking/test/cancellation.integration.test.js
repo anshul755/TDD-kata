@@ -6,6 +6,7 @@ const { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } = req
 const { createApp } = require('../src/app');
 const { BookingTransaction } = require('../src/modules/bookings/infrastructure/booking-transaction');
 const { CreateBookingUseCase } = require('../src/modules/bookings/application/create-booking.use-case');
+const { CancelBookingUseCase } = require('../src/modules/bookings/application/cancel-booking.use-case');
 const { PostgresBookingRepository } = require('../src/modules/bookings/infrastructure/postgres-booking.repository');
 const { TokenService } = require('../src/platform/token.service');
 const outboxRepository = require('../src/modules/messaging/infrastructure/outbox.repository');
@@ -81,6 +82,13 @@ async function createHarness({ clockDate = '2035-01-01T00:00:00.000Z', outbox = 
     clock,
     maxTicketsPerBooking: 10,
   });
+  const cancelBooking = new CancelBookingUseCase({
+    bookingRepository,
+    outboxRepository: outbox,
+    transaction,
+    inventoryClient,
+    clock,
+  });
   const app = createApp({
     serviceToken: 'booking-cancel-internal-token',
     pool: getPool(),
@@ -88,7 +96,7 @@ async function createHarness({ clockDate = '2035-01-01T00:00:00.000Z', outbox = 
     tokenService: new TokenService({
       secret: jwtSecret, issuer: 'booking-tests', audience: 'event-ticket-client', clock,
     }),
-    useCases: { createBooking },
+    useCases: { createBooking, cancelBooking },
   });
 
   function customer(role = 'customer') {
