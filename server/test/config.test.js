@@ -20,7 +20,7 @@ describe('loadConfig', () => {
 
     expect(config.port).toBe(4000);
     expect(config.logLevel).toBe('info');
-    expect(config.corsOrigins).toEqual(['http://localhost:5173']);
+    expect(config.corsOrigins).toEqual(['http://localhost:5173', 'http://127.0.0.1:5173']);
     expect(config.identityServiceUrl).toBe('http://localhost:4101');
     expect(config.eventCatalogServiceUrl).toBe('http://localhost:4102');
     expect(config.inventoryServiceUrl).toBe('http://localhost:4103');
