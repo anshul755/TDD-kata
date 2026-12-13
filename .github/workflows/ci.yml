@@ -55,6 +55,8 @@ jobs:
       - name: Start PostgreSQL, Redis and Kafka
         run: docker compose up -d --wait postgres-test redis kafka
       - name: Migrate service test databases and bootstrap topics
+        env:
+          KAFKA_BROKERS: localhost:9092
         run: |
           npm run migrate:test --prefix services/identity
           npm run migrate:test --prefix services/event-catalog
@@ -115,6 +117,8 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Configure build-time environment
         run: cp .env.example .env
+      - name: Validate service image build contexts
+        run: node --test scripts/__tests__/compose-build-context.test.js
       - name: Build all service, worker, gateway and client images
         run: docker compose build
 

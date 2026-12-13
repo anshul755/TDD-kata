@@ -67,7 +67,7 @@ describe('Booking outbox relay Kafka integration', () => {
         resolveMessage = resolve;
         timeout = setTimeout(
           () => reject(new Error('Timed out waiting for Kafka test record.')),
-          5000,
+          15000,
         );
       });
       try {

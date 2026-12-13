@@ -59,15 +59,16 @@ describe('Booking messaging failure modes', () => {
     const failingMarkPool = {
       connect: async () => {
         const client = await realPool.connect();
-        const query = client.query.bind(client);
-        client.query = async (sql, params) => {
-          if (failMark && String(sql).includes('UPDATE outbox_events SET published_at')) {
-            failMark = false;
-            throw new Error('simulated relay crash before database mark');
-          }
-          return query(sql, params);
+        return {
+          query: async (sql, params) => {
+            if (failMark && String(sql).includes('UPDATE outbox_events SET published_at')) {
+              failMark = false;
+              throw new Error('simulated relay crash before database mark');
+            }
+            return client.query(sql, params);
+          },
+          release: () => client.release(),
         };
-        return client;
       },
     };
     const published = [];

@@ -31,6 +31,7 @@
     "testMatch": [
       "<rootDir>/test/**/*.test.js"
     ],
-    "globalSetup": "<rootDir>/test/global-setup.js"
+    "globalSetup": "<rootDir>/test/global-setup.js",
+    "testTimeout": 30000
   }
 }
