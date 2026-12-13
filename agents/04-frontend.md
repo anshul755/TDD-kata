@@ -1,7 +1,7 @@
 # Agent 04: Frontend (React, JavaScript)
 
 ## Mission
-Responsive SPA covering auth, event discovery, booking, history, cancellation and admin forms.
+Responsive SPA covering auth, event discovery, booking, history, cancellation and admin forms. All public API calls go through the API Gateway contract.
 
 ## Owns
 `client/**`.

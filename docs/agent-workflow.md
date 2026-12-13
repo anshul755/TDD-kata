@@ -31,24 +31,24 @@ git worktree add ../etb-frontend -b feature/booking-ui
 git worktree add ../etb-qa       -b test/booking-concurrency
 ```
 
-Open one Codex session per worktree. Merge into `main` in this order: contracts and migrations, tests, backend, frontend. Rebase before merge. Remove with `git worktree remove ../etb-backend`.
+Open one Codex session per worktree. Assign each service its own ownership boundary and keep cross-service API/event contracts explicit. Merge contracts, service-local migrations, tests, service implementation, then frontend. Rebase before merge. Remove with `git worktree remove ../etb-backend`.
 
 ## 4. Ownership matrix
 
 | Path | Owner |
 | --- | --- |
 | `docs/api`, `docs/adr`, `docs/architecture`, `docs/requirements` | architect |
-| `server/migrations`, repository SQL, `platform/db.js` | database |
-| `server/src/modules/{auth,events,inventory,bookings}`, `middleware`, `app.js` | backend |
-| `server/src/modules/messaging`, `workers`, `platform/kafka.js` | messaging |
-| `platform/redis.js`, rate-limit middleware, catalog cache | redis-cache |
+| `services/<service>/migrations/**`, that service's repository SQL and DB adapter | database, coordinated with service owner |
+| One assigned `services/<service>/**` at a time | backend/service owner |
+| Assigned service's outbox relay and consumers | messaging, coordinated with service owner |
+| Assigned service's Redis adapter/cache/rate limit | redis-cache, coordinated with service owner |
 | `client/**` | frontend |
 | `**/__tests__`, `tests/**`, `docs/testing` | qa-tdd |
 | compose, Dockerfiles, CI, lint config | devops-ci |
 | `README.md`, runbook, deployment, reports | docs-release |
 | `docs/reviews`, `docs/architecture/security.md` | security-reviewer |
 
-A change outside your ownership goes through a handoff note to the orchestrator.
+A change outside your ownership goes through a handoff note to the orchestrator. Never edit multiple services in parallel in one worktree, share business logic across services, or bypass a service API/event contract.
 
 ## 5. Per-ticket loop
 
@@ -56,7 +56,7 @@ A change outside your ownership goes through a handoff note to the orchestrator.
 2. Architect updates contracts if needed -> merge.
 3. QA agent writes failing tests -> run -> **commit `test(...)`**.
 4. Implementing agent makes them pass -> **commit `feat(...)`** -> refactor -> **commit `refactor(...)`**.
-5. Frontend agent integrates against the merged contract.
+5. Frontend agent integrates against the merged API Gateway contract. Service-to-service behavior is tested through versioned HTTP/event contracts.
 6. Security reviewer runs the checklist for phases that touch auth, booking, cancellation, messaging.
 7. Orchestrator verifies: red commit before green commit, real test output, boundaries, no `.ts`, contract updated.
 8. Merge, update `docs/backlog.md`, export the Codex session to `prompts/`.
@@ -66,7 +66,7 @@ A change outside your ownership goes through a handoff note to the orchestrator.
 ```text
 Act as the <ROLE> agent. Read AGENTS.md, docs/engineering-roadmap.md, agents/<FILE>.md and docs/phases/<PHASE>.md.
 Ticket: <ID>. Allowed paths: <PATHS>.
-JavaScript only. Follow strict TDD: write the failing test, run it, show the failure, commit it as test(...), then implement.
+JavaScript only. Microservices are mandatory: preserve independent service runtimes/databases, use versioned contracts, never use cross-service SQL/shared transactions/shared business logic. Follow strict TDD: write the failing test, run it, show the failure, commit it as test(...), then implement.
 Do not touch files outside your ownership. Never fabricate test output.
 When finished, create docs/handoffs/<phase>-<role>-<name>.md from agents/_handoff-template.md.
 ```
@@ -74,9 +74,11 @@ When finished, create docs/handoffs/<phase>-<role>-<name>.md from agents/_handof
 ## 7. Review gates before merge
 
 - [ ] `git log --oneline` shows test commit before implementation commit.
-- [ ] `npm run lint`, server tests, client tests pass (real output).
+- [ ] `npm run lint`, each service's tests, client tests pass (real output).
 - [ ] No `.ts`/`.tsx`/`tsconfig.json` in the diff.
-- [ ] No Redis/Kafka call inside inventory decisions; outbox used for events.
+- [ ] Every service owns its database and outbox; no cross-service SQL, joins, FKs, shared transactions, or business-logic imports.
+- [ ] Booking/Inventory coordination is idempotent and saga recovery/compensation is covered.
+- [ ] No Redis/Kafka call decides inventory correctness; outbox used for events.
 - [ ] OpenAPI and event schemas match the code.
 
 ## 8. Saving sessions for submission

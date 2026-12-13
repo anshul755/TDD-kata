@@ -8,8 +8,10 @@
 
 ## Tasks
 - [ ] Architect: OpenAPI for events (create, update, delete, list, search, add-seats), filter semantics (name contains, venue, category, `dateFrom/dateTo`, `minPrice/maxPrice` in paise, pagination, sort), timezone rule (UTC ISO 8601).
-- [ ] Database: `events`, `event_inventory`, unique `event_code`, indexes for filters, soft-delete column.
-- [ ] Backend: `CreateEventUseCase`, `UpdateEventUseCase` (capacity not below sold; reject start-time change when confirmed bookings exist; price change affects future only), `DeleteEventUseCase` (soft delete), `ListUpcomingEventsUseCase`, `SearchEventsUseCase`, `AddSeatsUseCase` (increments capacity and available seats atomically). Emit outbox rows for `EventCreated/Updated/Deleted/SeatsAdded`.
+- [ ] Database: Event Catalog DB owns event metadata, price and unique `event_code`; Inventory DB separately owns capacity, availability and reservations. No cross-service foreign keys.
+- [ ] Event Catalog service: create/update/delete/list/search use cases, soft delete and its own event outbox. Price changes affect future quotes only.
+- [ ] Inventory service: add seats and maintain inventory atomically in its own database; consume Catalog event changes needed to validate reservations; publish Inventory events from its own outbox.
+- [ ] API Gateway routes fixed catalog routes to Event Catalog and add-seats to Inventory while preserving the public contract.
 - [ ] Frontend: event list with filters and pagination, event detail card, admin create/edit/delete forms, add-seats form.
 
 ## Tests to write first (RED)
@@ -18,12 +20,12 @@
 - Add seats rejects zero, negative, fractional and non-admin (T18).
 - Capacity cannot be reduced below tickets sold; time change blocked when bookings exist (T19).
 - Soft-deleted events are hidden from discovery.
-- Outbox row exists for each admin mutation and none after rollback.
+- Each service writes only its own outbox row in its local transaction; contract tests verify events, with no cross-service DB access.
 
 ## Exit criteria
 Admin manages events; authenticated users discover upcoming events with correct availability; filter tests pass.
 
 ## Codex kickoff prompt (paste into the orchestrator session)
 ```text
-Act as the orchestrator. Execute docs/phases/PHASE-2-event-catalog.md as vertical slices: create event, update/delete rules, list+search, add-seats, then UI. Failing tests first for every slice.
+Act as the orchestrator. Execute docs/phases/PHASE-2-event-catalog.md as independent Event Catalog and Inventory service slices: create/update/delete, list+search, cross-service read contract, inventory add-seats, then UI. Each service owns its own DB/outbox; no monolith or cross-service SQL. Failing tests first for every slice.
 ```

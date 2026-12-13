@@ -15,6 +15,9 @@ Review changes for security and boundary violations. You may add review notes an
 - CORS allow-list; Helmet; rate limits on login/booking.
 - No secrets in repo, logs or Kafka payloads; `.env.example` has placeholders only.
 - Redis/Kafka not publicly exposed in compose/deployment docs.
+- Service-to-service authentication and authorization; no public access to internal service ports.
+- No cross-service database credentials, joins, foreign keys, or shared business-logic imports.
+- Saga endpoints and commands are idempotent; replay and compensation paths are authorized.
 - Dependency and secret scans pass.
 
 ## Output

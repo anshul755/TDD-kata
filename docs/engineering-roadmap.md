@@ -1,13 +1,13 @@
 # Event Ticket Booking Platform
-## Engineering Architecture & Implementation Roadmap (v2.0)
+## Engineering Architecture & Implementation Roadmap (v3.0)
 
 | Document control | Details |
 | --- | --- |
 | Document ID | ENG-ROADMAP-001 |
-| Version | 2.0 (supersedes 1.0: TypeScript/NestJS leftovers removed; Kafka, Redis, JavaScript and multi-agent workflow added) |
-| Status | Proposed, review before implementation |
+| Version | 3.0 (supersedes 2.0: accepted microservices and database-per-service architecture) |
+| Status | Accepted architecture direction |
 | Scope | Incubyte TDD Kata assessment MVP |
-| Architecture | Modular monolith: Express API + background worker (same codebase), PostgreSQL, Redis, Kafka, React SPA |
+| Architecture | Microservices: API Gateway, Identity, Event Catalog, Inventory, Booking; PostgreSQL per service, Redis, Kafka, React SPA |
 | Language | **JavaScript only** (Node.js 20+ CommonJS on server, React JSX on client). No TypeScript. |
 | Engineering approach | DDD, Clean Architecture, contract-first APIs, TDD, incremental vertical slices, agentic coding with Codex |
 | Suggested path | `docs/engineering-roadmap.md` |
@@ -134,21 +134,23 @@ Payments/refunds, seat maps, QR tickets, real email/SMS, recommendations, coupon
 
 | Domain | Responsibility | Location | Class |
 | --- | --- | --- | --- |
-| Identity & Access | Registration, credentials, JWT, roles | `server/src/modules/auth` | Supporting |
-| Event Catalog | Event metadata, codes, price admin, search | `server/src/modules/events` | Business |
-| Inventory | Capacity, availability, allocation, restoration | `server/src/modules/inventory` | Core |
-| Booking | Reservation lifecycle, history, cancellation | `server/src/modules/bookings` | Core |
-| Messaging | Outbox, Kafka producer/consumers, audit | `server/src/modules/messaging`, `server/src/workers` | Supporting |
-| Platform | Config, logging, Redis, rate limiting, health | `server/src/platform` | Supporting |
+| Identity | Registration, credentials, JWT, roles | `services/identity` | Supporting |
+| Event Catalog | Event metadata, codes, price admin, search | `services/event-catalog` | Business |
+| Inventory | Capacity, availability, allocation, restoration | `services/inventory` | Core |
+| Booking | Reservation lifecycle, history, cancellation | `services/booking` | Core |
+| API Gateway | Public REST routes, auth verification, routing, request IDs | `services/api-gateway` | Edge |
+| Messaging | Per-service outbox relays and idempotent consumers | Within each owning service | Supporting |
+| Platform | Service-local config, logging, health; shared infrastructure only | Each service | Supporting |
 | Product Experience | Customer and admin journeys | `client` | Supporting |
 
 Boundaries:
 
 - **Identity** owns user IDs, normalized emails, password hashes, roles. Public registration always creates a customer.
-- **Events** owns metadata, codes, search, admin changes.
-- **Bookings and Inventory** share one database and one transaction.
-- **Messaging** only reads outbox rows and publishes; consumers never write inventory.
-- **API** routes to modules; no business rules in route handlers.
+- **Event Catalog** owns event metadata, codes, price and search. **Inventory** owns capacity, availability, and reservation transitions.
+- **Booking** owns booking history and idempotency. It coordinates with Inventory using an idempotent reservation saga; it never reads or writes Inventory storage.
+- Each service owns a separate PostgreSQL database and schema. No cross-service joins, foreign keys, database credentials, or shared transactions.
+- Every service writes its own outbox in the same local transaction as its state change. Relays publish to Kafka; consumers are idempotent and never mutate another service's database.
+- **API Gateway** owns the fixed public routes, validates/forwards requests, and maps service errors; business rules remain in their owning services.
 - **Client** improves UX; it never enforces authority.
 
 ## 4. High-level architecture and tech stack
@@ -156,26 +158,30 @@ Boundaries:
 ```mermaid
 flowchart TB
     U[Customer / Admin] --> UI[React SPA]
-    UI -->|REST| API[Express API]
-    API --> AUTH[Identity]
-    API --> EVT[Events]
-    API --> BOOK[Bookings + Inventory]
-    AUTH --> PG[(PostgreSQL)]
-    EVT --> PG
-    BOOK --> PG
-    API -->|rate limit, catalog cache| R[(Redis)]
-    BOOK -->|same tx| OB[(outbox_events table)]
-    EVT -->|same tx| OB
-    OB --> RELAY[Outbox relay worker]
-    RELAY --> K{{Kafka}}
-    K --> C1[Cache invalidation consumer]
-    K --> C2[Audit log consumer]
-    K --> C3[Notification-log consumer]
-    C1 --> R
-    C2 --> PG
+    UI -->|fixed public REST API| GW[API Gateway]
+    GW --> ID[Identity Service]
+    GW --> CAT[Event Catalog Service]
+    GW --> INV[Inventory Service]
+    GW --> BOOK[Booking Service]
+    BOOK -->|quote / metadata API| CAT
+    BOOK -->|idempotent reserve / release API| INV
+    ID --> IDDB[(Identity DB)]
+    CAT --> CATDB[(Catalog DB)]
+    INV --> INVDB[(Inventory DB)]
+    BOOK --> BOOKDB[(Booking DB)]
+    ID --> IDK[Outbox relay]
+    CAT --> CATK[Outbox relay]
+    INV --> INVK[Outbox relay]
+    BOOK --> BOOKK[Outbox relay]
+    IDK --> K{{Kafka}}
+    CATK --> K
+    INVK --> K
+    BOOKK --> K
+    K --> C[Idempotent service consumers]
+    C --> R[(Redis: cache / limits only)]
 ```
 
-Runtime components: **API process**, **worker process** (outbox relay + consumers, same repo, `npm run worker`), PostgreSQL, Redis, Kafka (KRaft single node for local), React SPA.
+Runtime components: independently deployable API Gateway, Identity, Event Catalog, Inventory, and Booking services; a database owned by each service; service-local outbox relays/consumers; PostgreSQL, Redis, Kafka (KRaft single node for local), and React SPA. A monorepo is allowed, but no shared server runtime or shared database is allowed.
 
 | Component | Choice | Reason |
 | --- | --- | --- |
@@ -191,7 +197,7 @@ Runtime components: **API process**, **worker process** (outbox relay + consumer
 | Logging | `pino`, `pino-http` | Structured logs, request IDs |
 | Security | `helmet`, `cors` | Headers, origin allow-list |
 | API docs | OpenAPI 3 (`docs/api/openapi.yaml`) + `openapi-response-validator` or Zod contract tests | Contract-first |
-| Server tests | Jest, Supertest, Testcontainers (Postgres, Redis, Kafka) | Real infrastructure tests |
+| Service tests | Jest, Supertest, Docker Compose infrastructure | Test each service against its own database; test cross-service contracts and failure behavior |
 | Client tests | Vitest + React Testing Library | Fast component tests |
 | E2E | Playwright | Browser journeys |
 | Load | k6 | Latency and contention |
@@ -203,24 +209,25 @@ Runtime components: **API process**, **worker process** (outbox relay + consumer
 
 | ADR | Decision | Trade-off |
 | --- | --- | --- |
-| ADR-001 | Modular monolith | Simple deploy; needs discipline |
+| ADR-001 | Independently deployable microservices by bounded context | More operational and integration complexity |
 | ADR-002 | Express.js + PostgreSQL | Thin handlers required |
 | ADR-003 | PostgreSQL authoritative store | Migration discipline |
-| ADR-004 | One app-owned database | Module ownership enforced in code |
-| ADR-005 | One repo (`server/`, `client/`) | Coordinated changes |
+| ADR-004 | Database per service; no shared schemas or cross-service SQL | Eventual consistency and duplicated read models |
+| ADR-005 | Monorepo may contain services, but every service has its own runtime, package, API, migrations, and deployment | Coordinated changes while preserving deployability |
 | ADR-006 | Feature-first Clean Architecture | Avoid empty layers |
 | ADR-007 | REST first | Needs deadlines |
 | ADR-008 | Transactional inventory allocation | Hot-row contention |
-| ADR-009 | Booking + Inventory co-located | Independent scaling deferred |
+| ADR-009 | Booking and Inventory are separate services coordinated by an idempotent reservation saga | Eventual consistency and compensation are required |
 | ADR-010 | JWT + app-level authorization | Expiry and rotation matter |
 | ADR-011 | Idempotent booking writes (Postgres table) | Small persisted state |
 | ADR-012 | TDD + real DB/Redis/Kafka tests | Test infra cost |
-| ADR-013 | One authoritative event+inventory record | Lock rows for edits |
+| ADR-013 | Inventory service exclusively owns capacity and availability; Catalog owns event metadata and price | Cross-service contracts keep read models aligned |
 | **ADR-014** | JavaScript with JSDoc and Zod, no TypeScript | Less static checking; compensate with runtime validation and tests |
 | **ADR-015** | Transactional outbox, then Kafka | At-least-once delivery; consumers must be idempotent |
 | **ADR-016** | Redis is non-authoritative (rate limit, catalog metadata cache) | Cache staleness; availability always read from Postgres |
-| **ADR-017** | Worker process separate from API, same codebase | Two entrypoints to operate |
+| **ADR-017** | Background relays and consumers deploy with or separately from their owning service; no shared worker that owns multiple domains | More service workloads to operate |
 | **ADR-018** | Multi-agent development with file ownership and handoffs | Needs strict branching and review |
+| **ADR-019** | API Gateway plus Identity, Event Catalog, Inventory, and Booking microservices; database per service | More deployment and contract-management overhead |
 
 ADR template:
 
@@ -239,25 +246,33 @@ ADR template:
 
 ```mermaid
 flowchart LR
-    HTTP[Presentation: routes, controllers, Zod schemas] --> APP[Application: use cases, ports]
-    APP --> DOMAIN[Domain: entities, value objects, rules]
-    INFRA[Infrastructure: pg repos, Redis, Kafka] --> APP
-    INFRA --> DOMAIN
-    ROOT[Composition root: app.js, worker.js] --> HTTP
-    ROOT --> INFRA
-    ROOT --> APP
+    CLIENT[React client] --> GW[API Gateway]
+    GW --> ID[Identity API]
+    GW --> CAT[Catalog API]
+    GW --> INV[Inventory API]
+    GW --> BOOK[Booking API]
+    BOOK -->|versioned HTTP contract| CAT
+    BOOK -->|idempotent command API| INV
+    ID --> IDDB[(Identity DB)]
+    CAT --> CATDB[(Catalog DB)]
+    INV --> INVDB[(Inventory DB)]
+    BOOK --> BOOKDB[(Booking DB)]
+    ID -. events .-> K{{Kafka}}
+    CAT -. events .-> K
+    INV -. events .-> K
+    BOOK -. events .-> K
 ```
 
-Arrows show source dependency, not request flow. Domain code must not import Express, `pg`, `ioredis` or `kafkajs`.
+Each service contains its own Clean Architecture layers and composition root. Service-to-service calls cross versioned HTTP or event contracts; importing another service's source or opening its database is forbidden. Domain code must not import Express, `pg`, `ioredis` or `kafkajs`.
 
 | Layer | Responsibility | Examples |
 | --- | --- | --- |
 | Presentation | Validate HTTP shape, authenticate, map errors | `routes.js`, `controller.js`, `schemas.js` |
 | Application | One business operation | `create-booking.use-case.js` |
 | Domain | Rules and value objects | `ticket-quantity.js`, `money.js`, `booking.js` |
-| Infrastructure | Postgres, Redis, Kafka adapters | `booking.repository.js`, `outbox.repository.js` |
+| Infrastructure | That service's Postgres, Redis, Kafka adapters | service-local repositories and outbox adapter |
 
-Request flow: Route -> Zod validation -> Controller -> Use case -> Domain checks -> Transaction -> Repository -> DB (+ outbox row) -> Response mapping.
+Request flow: Gateway route -> owning service API -> Zod validation -> use case -> domain checks -> local transaction -> own repository + outbox -> response mapping. Cross-service workflows use idempotent APIs and sagas, never distributed transactions.
 
 JavaScript discipline: JSDoc `@typedef` for commands/results, Zod at every boundary, frozen value objects, named domain errors with stable `code`, dependency injection by constructor/factory arguments.
 
@@ -265,116 +280,53 @@ JavaScript discipline: JSDoc `@typedef` for commands/results, Zod at every bound
 
 ```text
 event-ticket-booking/
-├── AGENTS.md                     # Codex entry point
-├── agents/                       # per-agent instruction files
-├── server/
-│   ├── src/
-│   │   ├── modules/
-│   │   │   ├── auth/             # domain/ application/ infrastructure/ presentation/
-│   │   │   ├── events/
-│   │   │   ├── inventory/
-│   │   │   ├── bookings/
-│   │   │   └── messaging/        # outbox, producer, consumers, topics, schemas
-│   │   ├── platform/             # config, db, redis, kafka, logger, errors, clock
-│   │   ├── middleware/           # auth, roles, request-id, rate-limit, error-handler
-│   │   ├── workers/              # relay.js, consumers.js
-│   │   ├── app.js
-│   │   ├── server.js
-│   │   └── worker.js
-│   ├── migrations/
-│   ├── scripts/                  # create-admin.js
-│   ├── test/                     # shared fixtures, testcontainers helpers
-│   └── package.json
-├── client/
-│   └── src/
-│       ├── features/{auth,events,bookings,admin}/
-│       ├── components/  api/  routes/  pages/
-│       └── main.jsx
+├── AGENTS.md
+├── agents/
+├── services/
+│   ├── api-gateway/       # public API routes, auth verification, routing
+│   ├── identity/          # own runtime, package, DB, migrations, outbox
+│   ├── event-catalog/     # own runtime, package, DB, migrations, outbox
+│   ├── inventory/         # own runtime, package, DB, migrations, outbox
+│   └── booking/           # own runtime, package, DB, migrations, outbox
+├── client/src/            # React SPA
+├── packages/              # optional contracts/tooling only; no shared business logic
 ├── tests/{contract,e2e,performance}/
-├── docs/{requirements,architecture,adr,api,database,testing,phases}/
-├── prompts/                      # preserved AI sessions (do not edit)
-├── .github/workflows/
+├── docs/
+├── prompts/                # preserved AI sessions (do not edit)
 ├── docker-compose.yml
-├── .env.example
-└── README.md
+└── .env.example
 ```
 
-Module example:
+Each service owns its `package.json`, `Dockerfile`, runtime entrypoint, config, migrations, database credentials, test fixtures, and deployment lifecycle. A monorepo is allowed; a shared server runtime or shared database schema is not. A local PostgreSQL instance may host separate logical databases for convenience, while production uses isolated service-owned database instances/credentials.
+
+Example service layout:
 
 ```text
-server/src/modules/bookings/
-├── domain/        booking.js  ticket-quantity.js  errors.js
-├── application/   create-booking.use-case.js  cancel-booking.use-case.js  ports.js
-├── infrastructure/booking.repository.js  booking-transaction.js
-├── presentation/  routes.js  controller.js  schemas.js
-└── __tests__/     *.unit.test.js  *.integration.test.js
+services/booking/
+├── src/{domain,application,infrastructure,presentation,platform}/
+├── migrations/       # Booking database only
+├── test/             # isolated fixtures and test database
+├── Dockerfile
+└── package.json
 ```
-
-Frontend is feature-first. Use TanStack Query for server state and React state for local state; no global store.
-
 ## 8. Data ownership and consistency
 
-| Table | Owner | Key guarantees |
+| Database / records | Owner | Key guarantees |
 | --- | --- | --- |
-| `users` | Identity | Unique normalized email; role CHECK; `must_change_password` |
-| `events` | Events | Unique `event_code`; soft delete; CHECK price >= 0 |
-| `event_inventory` (or columns on `events`) | Inventory | `capacity >= 0`, `available_seats BETWEEN 0 AND capacity` |
-| `bookings` | Bookings | Immutable `unit_price_minor`, `total_price_minor`; status CHECK |
-| `idempotency_keys` | Bookings | Unique (user_id, operation, key); request fingerprint; stored response; 24h retention |
-| `outbox_events` | Messaging | Written in the same transaction as the business change |
-| `processed_events` | Messaging | Consumer deduplication (consumer_name, event_id) |
-| `audit_log` | Messaging | Written by audit consumer; role changes, bookings, cancellations |
+| Identity DB: `users`, `outbox_events` | Identity | Unique normalized email; role CHECK; `must_change_password`; local outbox |
+| Catalog DB: `events`, `outbox_events` | Event Catalog | Unique event code; soft delete; nonnegative price; local outbox |
+| Inventory DB: `event_inventory`, `reservations`, `outbox_events` | Inventory | Capacity/availability checks; idempotent reserve/release; local outbox |
+| Booking DB: `bookings`, `idempotency_keys`, `saga_state`, `outbox_events` | Booking | Immutable price snapshot; idempotency; saga recovery; local outbox |
+| Consumer records and projections | Owning consumer service | Deduplication and projections are local; never write another service's tables |
+| Audit records | Audit service, if deployed | Consumes events and owns audit data |
 
-```mermaid
-erDiagram
-    USERS ||--o{ BOOKINGS : places
-    EVENTS ||--o{ BOOKINGS : has
-    EVENTS ||--|| EVENT_INVENTORY : owns
-    EVENTS {
-        uuid id PK
-        text event_code UK
-        text name
-        text venue
-        text category
-        timestamptz starts_at
-        bigint unit_price_minor
-        text currency
-        text status
-    }
-    EVENT_INVENTORY {
-        uuid event_id PK
-        int capacity
-        int available_seats
-    }
-    BOOKINGS {
-        uuid id PK
-        uuid event_id FK
-        uuid user_id FK
-        int tickets
-        bigint unit_price_minor
-        bigint total_price_minor
-        text currency
-        timestamptz booked_at
-        text status
-        timestamptz cancelled_at
-    }
-    OUTBOX_EVENTS {
-        uuid id PK
-        text aggregate_type
-        text aggregate_id
-        text event_type
-        jsonb payload
-        timestamptz created_at
-        timestamptz published_at
-    }
-```
+There are no cross-service foreign keys, relational joins, shared schemas, or database credentials. Booking stores stable `userId` and `eventId` references plus the immutable quote/price snapshot. Inventory stores `eventId` as a value and owns the authoritative capacity and availability. Services reconcile read models through versioned events; Redis and Kafka never determine correctness.
 
-Money is integer paise (`bigint`), never floats; API currency `INR`; display `₹`. Timestamps are UTC with an injectable clock.
+Money is integer paise (`bigint`), never floats; API currency `INR`; display in rupees. Timestamps are UTC with an injected clock in every service.
 
-Event change policy: events with bookings are soft-deleted (hidden from discovery, history kept); capacity cannot drop below tickets sold; price changes affect future bookings only; start-time changes are rejected once confirmed bookings exist; a confirmed booking is a reservation, not payment proof.
+Event Catalog owns event metadata, price, status, and event-code uniqueness. Inventory owns capacity and reservation state. Catalog changes that affect booking eligibility publish versioned events; Inventory maintains the minimum local data it needs to validate a reservation. A quote returned by Catalog is versioned and treated as the immutable price snapshot for that booking.
 
-Admin provisioning: `node server/scripts/create-admin.js` reads `ADMIN_EMAIL` and `ADMIN_PASSWORD` from env, creates or promotes the user, sets `must_change_password`, never ships a default password. Public registration is always customer. Role changes by admins are audited.
-
+Admin provisioning is an Identity service command using `ADMIN_EMAIL` and `ADMIN_PASSWORD`; it creates or promotes the user and sets `must_change_password`, never ships a default password. Public registration is always customer. Role changes by admins are audited.
 ## 9. API contracts and Kafka event contracts
 
 ### REST (unchanged assessment routes)
@@ -396,6 +348,8 @@ Admin provisioning: `node server/scripts/create-admin.js` reads `ADMIN_EMAIL` an
 
 Contract details (schemas, pagination, sorting, filters, errors) live in `docs/api/openapi.yaml`.
 
+All public routes are exposed by the API Gateway and routed to their owning service. The gateway does not own business rules or query service databases. Service-to-service HTTP contracts are versioned independently from the public contract. Booking calls Catalog for a quote and Inventory for reservation commands; asynchronous domain events use Kafka.
+
 Create-booking example: request `{ "tickets": 2 }`; `201` response:
 
 ```json
@@ -413,14 +367,15 @@ Error shape: `{ "code": "INSUFFICIENT_SEATS", "message": "Not enough seats avail
 | 409 | Duplicate code, insufficient seats, started event, already cancelled, idempotency conflict |
 | 429 | Rate limited |
 | 500 | Unexpected failure |
-| 503 | Dependency unavailable (Postgres) |
+| 503 | Required dependency or downstream service unavailable |
 
 ### Kafka topics and envelope
 
 | Topic | Event types | Key |
 | --- | --- | --- |
 | `user.events.v1` | `UserRegistered`, `UserRoleChanged` | userId |
-| `event.events.v1` | `EventCreated`, `EventUpdated`, `EventDeleted`, `SeatsAdded` | eventId |
+| `event.events.v1` | `EventCreated`, `EventUpdated`, `EventDeleted` | eventId |
+| `inventory.events.v1` | `SeatsAdded`, `InventoryReserved`, `InventoryReleased` | eventId / reservationId |
 | `booking.events.v1` | `BookingConfirmed`, `BookingCancelled` | eventId (keeps per-event ordering) |
 | `*.dlq.v1` | Failed messages after max retries | original key |
 
@@ -446,23 +401,23 @@ Each phase has its own file in `docs/phases/`. Vertical slice order: contract, f
 
 | Phase | File | Goal | Exit |
 | --- | --- | --- | --- |
-| 0 | `PHASE-0-foundation.md` | Repo, compose stack (Postgres, Redis, Kafka), CI, scaffolds | Fresh clone starts; lint/test/build green |
+| 0 | `PHASE-0-foundation.md` | API Gateway and service scaffolds, isolated databases, Compose, CI | Fresh clone starts each service independently; lint/test/build green |
 | 1 | `PHASE-1-identity.md` | Register, login, JWT, roles, admin seed, auth UI | Customer cannot run admin routes |
 | 2 | `PHASE-2-event-catalog.md` | Event CRUD, search, add-seats, admin UI | Admin manages events; users discover real availability |
-| 3 | `PHASE-3-booking.md` | Atomic booking, idempotency, My Bookings UI | No oversell under concurrency |
-| 4 | `PHASE-4-cancellation.md` | Owner cancellation, exact-once restore | Seats restored once; history kept |
+| 3 | `PHASE-3-booking.md` | Booking/Inventory reservation saga, idempotency, My Bookings UI | No oversell under concurrency; saga recovers |
+| 4 | `PHASE-4-cancellation.md` | Owner cancellation saga and idempotent release | Seats restored once; history kept |
 | 5 | `PHASE-5-kafka-messaging.md` | Outbox, relay, consumers, DLQ | Events published only on commit; consumers idempotent |
 | 6 | `PHASE-6-redis.md` | Rate limits, catalog cache with Kafka invalidation | App correct with Redis down |
 | 7 | `PHASE-7-reliability-performance.md` | Resilience, k6, metrics, security tests | Real evidence recorded |
 | 8 | `PHASE-8-release-submission.md` | README, reports, AI transparency, submission | Reproducible and complete |
 
-Phases 5 and 6 are placed after core booking so the assessment's functionality is complete first. If time is short, phases 5 to 6 are the first to trim; core correctness is never trimmed.
+Microservice boundaries and database-per-service are part of Phase 0, not a later extraction. Later phases add behavior without consolidating service data or runtime. Kafka/Redis functionality may be phased, but service ownership and isolation are never trimmed.
 
 ### Example ticket: BOOK-01
 
 Story: as an authenticated customer, I reserve available tickets for an upcoming event.
-Acceptance: positive integer quantity; no started/inactive event; insufficient seats rejected; booking, seat change and outbox row commit atomically; historical price preserved; no overselling under concurrency; retry with same key creates no extra booking; UI shows a clear result.
-Evidence: unit tests, Postgres integration/concurrency tests, API test, UI journey.
+Acceptance: positive integer quantity; no started/inactive event; insufficient seats rejected; Booking and Inventory commit only their own state and outbox locally; the saga reaches a confirmed or rejected terminal state; historical quote preserved; no overselling under concurrency; retry with same key creates no extra booking; UI shows a clear result.
+Evidence: unit tests, per-service Postgres integration/concurrency tests, HTTP/event contract tests, API test, UI journey, and saga failure/recovery tests.
 
 ## 11. Test-driven development
 
@@ -514,75 +469,80 @@ Avoid `Helper`, `Manager`, `Utils` classes and cryptic signatures such as `book(
 
 ### 13.1 Booking transaction
 
-Postgres is authoritative. One local transaction per reservation; never read-check-write outside a transaction; never trust cache.
+Each service's Postgres database is authoritative for its own records. Inventory performs availability checks and seat changes atomically in its local transaction. Booking coordinates the workflow through an idempotent saga; there is no cross-service transaction. Never trust a cache for a reservation decision.
 
 ```mermaid
 sequenceDiagram
     actor Customer
-    participant API
-    participant DB as PostgreSQL
-    Customer->>API: POST book + Idempotency-Key
-    API->>DB: BEGIN; insert/lock idempotency record
-    API->>DB: SELECT ... FOR UPDATE on event + inventory
-    API->>DB: Check status, start time (fresh clock), quantity, price
-    alt valid
-        API->>DB: Decrement seats, insert booking, insert outbox row
-        API->>DB: Save replay response; COMMIT
-        API-->>Customer: 201 confirmed
+    participant GW as API Gateway
+    participant B as Booking Service
+    participant C as Catalog Service
+    participant I as Inventory Service
+    participant BD as Booking DB
+    participant IDB as Inventory DB
+    Customer->>GW: POST book + Idempotency-Key
+    GW->>B: forward authenticated request
+    B->>BD: BEGIN; create/replay idempotency + pending saga
+    B->>C: request immutable event price/status quote
+    C-->>B: versioned quote
+    B->>I: reserve(eventId, quantity, reservationId)
+    I->>IDB: BEGIN; lock inventory; validate; reserve + outbox; COMMIT
+    I-->>B: reserved or rejected (idempotent response)
+    alt reserved
+        B->>BD: mark confirmed; save replay response + outbox; COMMIT
+        B-->>GW: 201 confirmed
+        GW-->>Customer: 201 confirmed
     else rejected
-        API->>DB: ROLLBACK
-        API-->>Customer: 409/400 error
+        B->>BD: mark rejected + save replay response; COMMIT
+        B-->>GW: 409/400 error
+        GW-->>Customer: 409/400 error
     end
 ```
 
-```sql
-UPDATE event_inventory
-SET available_seats = available_seats - $1
-WHERE event_id = $2 AND available_seats >= $1
-RETURNING available_seats;
-```
+Inventory's local transaction locks its own inventory row (or uses one conditional update) and persists the idempotent reservation. Only Inventory executes this SQL. Booking has no Inventory SQL access.
 
-Lock or atomically check sale state, price and start time as well; use fresh time after the lock is acquired.
+Inventory checks current event eligibility and its injected clock when accepting a reservation. Catalog quote/version semantics define the price snapshot; no service attempts a cross-database lock.
 
 ### 13.2 Cancellation transaction
 
-Lock inventory and booking in one consistent order (event inventory first, then booking). Verify owner, `confirmed` status and current time. Set `cancelled`, increment seats and insert a `BookingCancelled` outbox row in one transaction. Duplicate cancellations never restore twice.
+Booking verifies owner and confirmed state in its local database, records a cancellation saga/idempotency key, then calls Inventory's idempotent release command. Inventory restores seats and writes its own outbox in one local transaction. Booking marks the booking cancelled and writes its own outbox after successful release. Retries and saga recovery handle timeouts or process crashes; duplicate cancellations never restore twice. No service locks another service's rows.
 
 ### 13.3 Idempotency
 
-Postgres only (not Redis). Scope key to user + operation, store request fingerprint, persist response in the booking transaction. Same key and payload returns the original result; same key with different payload returns 409. Retain 24h, then clean up.
+Booking DB only (not Redis). Scope key to user + operation, store request fingerprint and saga progress. Same key and payload returns the same eventual result; same key with different payload returns 409. Inventory separately deduplicates reservation/release commands by stable reservation ID. Retain idempotency records at least 24h and clean up after saga completion.
 
 ### 13.4 Outbox and consumers
 
-- Business transaction inserts outbox rows. Relay polls unpublished rows with `FOR UPDATE SKIP LOCKED`, publishes to Kafka, marks `published_at`. Crash between publish and mark causes a duplicate publish; consumers dedupe by `eventId`.
-- Consumers: manual offset commit after successful processing, bounded retries with exponential backoff and jitter, then DLQ topic. Record each processed `eventId` per consumer in `processed_events`.
-- Kafka down: API still books successfully; outbox grows; relay catches up later. Alert on outbox age.
+- Each service's local business transaction inserts its own outbox row. Its relay polls its local outbox with `FOR UPDATE SKIP LOCKED`, publishes to Kafka, and marks it. Crash between publish and mark causes a duplicate; consumers dedupe by `eventId` in their own storage.
+- Consumers: manual offset commit after successful processing, bounded retries with exponential backoff and jitter, then DLQ topic. Never write another service's database; request a command through that service's API when a reaction is required.
+- Kafka down: local service writes still commit with an outbox backlog. Synchronous Booking-to-Inventory HTTP commands remain idempotent; asynchronous event-driven work catches up later. Alert on outbox age and saga age.
 
 ### 13.5 Failure scenarios
 
 | Failure | Expected behavior |
 | --- | --- |
 | Two users want the final seat | One succeeds, one gets 409 |
-| Booking insert fails after decrement | Transaction rolls back |
+| Inventory write fails after decrement | Inventory's local transaction rolls back |
+| Booking persistence fails after Inventory reserves | Saga retries confirmation or issues idempotent compensation |
 | Response lost after commit | Retry with same key returns the original booking |
 | Two cancellations race | One transition, one restoration |
-| Price/start update races with booking | Serialized by row lock |
-| Postgres unavailable | 503; no false success |
+| Price/start update races with booking | Versioned quote and Inventory eligibility checks define the accepted booking snapshot |
+| Owning service Postgres unavailable | 503; no false success from that service |
 | Redis unavailable | Rate limiter fails open with log and metric; cache bypassed; correctness unaffected |
-| Kafka unavailable | Booking still works; outbox accumulates; relay retries |
+| Kafka unavailable | Local commits continue; service outboxes accumulate; relays retry |
 | Relay crashes mid-publish | Possible duplicate; consumers dedupe |
 | Consumer poison message | Retried, then DLQ |
 
-Use exponential backoff with jitter for transient failures; never retry validation errors or non-idempotent mutations blindly. Separate liveness and readiness. Readiness checks Postgres (required); Redis and Kafka are reported but non-blocking.
+Use exponential backoff with jitter for transient failures; never retry validation errors or non-idempotent mutations blindly. Separate liveness and readiness. Each service readiness checks its own Postgres database and required downstreams; Redis/Kafka follow that service's degraded-mode policy. Gateway health distinguishes gateway health from downstream health.
 
 ## 14. Redis usage
 
 | Use | Design | Never |
 | --- | --- | --- |
-| Rate limiting | `rate-limit-redis` on login (strict), booking and cancel (moderate), global (loose); keys per IP and per user | Treat rate limiting as inventory protection |
-| Catalog metadata cache | Cache filtered/paged event **metadata** (no seat counts) at `catalog:{version}:{filterHash}`, TTL 30 to 60 s | Cache availability for booking decisions |
-| Cache invalidation | Kafka `event.events.v1` consumer runs `INCR catalog:version`; stale keys expire by TTL | Scan/delete large key sets |
-| Availability overlay | After a cache hit, fetch `available_seats` for the page's event IDs from Postgres in one query | Show cached seat counts as truth |
+| Rate limiting | Gateway Redis limits by IP; owning services may add per-user limits; keys per IP/user | Treat rate limiting as inventory protection |
+| Catalog metadata cache | Event Catalog caches its metadata/read model at `catalog:{version}:{filterHash}`, TTL 30 to 60 s | Cache availability for booking decisions |
+| Cache invalidation | Event Catalog consumes versioned events and invalidates its own cache; TTL bounds staleness | Scan/delete large key sets |
+| Availability overlay | Event Catalog obtains availability through Inventory's read API or an Inventory event projection | Query another service's database or show stale counts as truth |
 
 Redis is optional at runtime: every Redis call has a short timeout and a safe fallback. Not used for sessions (JWT is stateless), locks around inventory, or idempotency.
 
@@ -590,13 +550,13 @@ Redis is optional at runtime: every Redis call has a short timeout and a safe fa
 
 | Stage | Approach | Trigger |
 | --- | --- | --- |
-| 1 | Compose: API, worker, Postgres, Redis, Kafka; indexes; pagination | Correctness |
-| 2 | Stateless API replicas, connection budgets | CPU/request bottleneck |
-| 3 | Wider Redis caching, read replicas where safe | Measured read pressure |
-| 4 | More Kafka partitions and consumer instances | Consumer lag |
-| 5 | Extract Inventory, dedicated search, partitioning | Proven contention/ownership need |
+| 1 | Compose: gateway and independently deployable services, isolated DBs, Redis, Kafka | Correctness and ownership |
+| 2 | Scale each stateless service independently; set per-service connection budgets | Measured CPU/request bottleneck |
+| 3 | Add service-owned caches/read models where safe | Measured read pressure |
+| 4 | More Kafka partitions and consumer instances per service | Consumer lag |
+| 5 | Tune/split service data or add dedicated search | Proven contention/ownership need |
 
-Replicas share the same authoritative Postgres; hot-event row contention is not removed by scaling the app. Candidate indexes (verify with `EXPLAIN`): unique normalized email, unique event code, `events(starts_at, category)`, `bookings(user_id, booked_at)`, `bookings(event_id)`, partial index on unpublished outbox rows.
+Each service scales against its own database and connection budget. Inventory hot-row contention remains local to Inventory and is measured there. Candidate indexes belong to their owning service and require `EXPLAIN` evidence: normalized email, event code, catalog filter fields, booking history, Inventory reservation uniqueness, and each service's unpublished outbox rows.
 
 Example workload: 100 simultaneous customers each request one ticket for a 10-seat event. Expected: 10 confirmed, 90 rejections, 0 seats left, 0 oversell. Tests assert stored counts, not only HTTP throughput.
 
@@ -605,12 +565,12 @@ Example workload: 100 simultaneous customers each request one ticket for a 10-se
 | Level | Scope | Tools |
 | --- | --- | --- |
 | Unit | Domain rules, use cases | Jest |
-| Integration | Migrations, transactions, locks, outbox, Redis, Kafka | Jest + Testcontainers |
+| Integration | Service-owned migrations, local transactions, locks, outboxes, Redis, Kafka | Jest + Docker Compose; separate DB per service |
 | API | Validation, status codes, guards, schemas | Supertest |
 | Contract | OpenAPI and Kafka envelope/schema compatibility | Zod/OpenAPI validators |
 | Component | React forms/states/accessibility | Vitest + RTL |
 | E2E | Admin and customer journeys, mobile + desktop | Playwright |
-| Concurrency | Last-seat, cancel race, price race | Real DB + parallel HTTP |
+| Concurrency | Last-seat, reserve/release retries, cancellation and quote races | Inventory DB + parallel service/API calls |
 | Security | Authz, token validation, input attacks | Negative tests |
 | Resilience | Redis down, Kafka down, DB down, relay crash | Fault injection |
 | Performance | Latency, throughput, contention | k6 |
@@ -628,7 +588,7 @@ Example workload: 100 simultaneous customers each request one ticket for a 10-se
 | T07 | Book at/after start | Rejected |
 | T08 | Valid booking | Fields and price persisted; seats deducted |
 | T09 | Two customers, last seat | Exactly one succeeds |
-| T10 | Booking insert failure | Seats rolled back |
+| T10 | Inventory mutation failure; Booking confirmation failure after reservation | Inventory local rollback; Booking saga retries or compensates |
 | T11 | Retry after lost response | No duplicate |
 | T12 | Same key, changed payload | 409 |
 | T13 | Price update after booking | Historical total unchanged |
@@ -638,11 +598,11 @@ Example workload: 100 simultaneous customers each request one ticket for a 10-se
 | T17 | Concurrent cancellation | One restoration |
 | T18 | Add seats invalid/unauthorized | Rejected |
 | T19 | Event update with existing bookings (capacity/time rules) | Policy enforced |
-| T20 | Price/time update races booking | Serialized result |
+| T20 | Price/time update races booking | Quote version and Inventory eligibility contract produce a defined result |
 | T21 | Postgres down | Safe failure |
 | T22 | Sold-out/started UI; cancel UI | Correct states; backend still validates |
 | T23 | Full journey on mobile and desktop | Works |
-| T24 | Booking commit produces exactly one outbox row; rollback produces none | Verified |
+| T24 | Each service state transition produces one local outbox row; rollback produces none | Verified independently per service |
 | T25 | Relay crash after publish | Duplicate tolerated; consumers dedupe |
 | T26 | Kafka down during booking | Booking succeeds; outbox backlog drains later |
 | T27 | Poison message | Retried then DLQ |
@@ -667,7 +627,7 @@ flowchart TD
 
 Fresh repository; short-lived branches (`feature/booking-creation`); preserve genuine test-first history; no squashing for this assessment.
 
-Pipeline gates: locked install; ESLint + Prettier; unit tests with coverage; start Postgres, Redis, Kafka services and run migrations; integration + API + contract tests; build server and client; E2E and concurrency tests; secret and dependency scan; publish real reports.
+Pipeline gates: locked install; ESLint + Prettier; per-service unit tests with coverage; start isolated service databases, Redis and Kafka; run each service's migrations; integration + API + contract tests; build/deploy each service and client; E2E, saga, and concurrency tests; secret and dependency scan; publish real reports.
 
 Deployment: immutable images, validated env, backward-compatible migrations via a controlled job, readiness check, smoke tests. No destructive down-migrations as routine rollback.
 
@@ -677,10 +637,10 @@ Deployment: immutable images, validated env, backward-compatible migrations via 
 
 - Argon2id/bcrypt hashes; never log or return hashes.
 - JWT: verify signature, algorithm, issuer, audience, expiry; about 30 min access token; secret from env; document rotation.
-- Enforce roles and ownership in the API and use cases.
+- Gateway performs edge authentication and rate limiting; owning services enforce authorization and ownership again at the business boundary.
 - Zod validation, body size limits, parameterized queries, CORS allow-list, Helmet.
 - Access token kept in memory in the SPA (not localStorage).
-- Redis-backed rate limits on login and booking.
+- Gateway Redis-backed rate limits on login and booking routes, with owning-service limits where needed.
 - HTTPS outside local development; least privilege; no secrets in repo; secret scanning in CI.
 - Kafka and Redis ports not exposed publicly in any deployment.
 
@@ -693,7 +653,7 @@ Deployment: immutable images, validated env, backward-compatible migrations via 
 | Business | Confirmed/cancelled bookings, seat conflicts, invariant failures |
 | Messaging | Outbox oldest-unpublished age, consumer lag, DLQ count |
 | Cache | Hit ratio, Redis errors/timeouts |
-| Health | Liveness, readiness, graceful shutdown (drain HTTP, stop relay, disconnect Kafka/Redis/pg) |
+| Health | Per-service liveness/readiness and shutdown (drain HTTP, stop owned relays/consumers, disconnect Kafka/Redis/own DB) |
 | Runbook | Detect failure, restore data, replay DLQ, verify integrity |
 
 A single-host Compose deployment is not highly available; the 99.9% SLO is aspirational.

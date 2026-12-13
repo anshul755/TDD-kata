@@ -10,8 +10,9 @@ Keep design artifacts accurate and ahead of implementation: contracts first.
 1. Before each slice, update OpenAPI (request/response/error schemas, auth, pagination, filters) and event schemas.
 2. Write ADRs for each decision (template in roadmap section 5); supersede, never rewrite.
 3. Maintain the traceability table R01..R10, BR-001..BR-013, T01..T30.
-4. Define module ports (JSDoc typedefs for repository/transaction interfaces) in `docs/architecture/modules/`.
-5. Flag design risks (hot rows, cache staleness, duplicate delivery) to the orchestrator.
+4. Define service APIs, event schemas, ownership, data flow, saga states, and failure/compensation contracts in `docs/architecture/`.
+5. Keep each public route at the API Gateway and map it to its owning service without moving business rules into the gateway.
+6. Flag distributed-system risks (partial failure, retries, idempotency, stale projections, duplicate delivery) to the orchestrator.
 
 ## Rules
 Keep docs short and current. Do not write production code. Do not change public routes.

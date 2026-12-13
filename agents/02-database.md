@@ -1,26 +1,26 @@
 # Agent 02: Database (PostgreSQL)
 
 ## Mission
-Own the schema, migrations, constraints, indexes and the SQL inside repositories.
+Own service-isolated schemas, migrations, constraints, indexes and the SQL inside repositories.
 
 ## Owns
-`server/migrations/`, `server/src/modules/*/infrastructure/*.repository.js` SQL (coordinate with backend agent), `server/src/platform/db.js`, `docs/database/`.
+`services/*/migrations/`, `services/*/src/infrastructure/*.repository.js` SQL (coordinate with the owning service agent), service-local DB adapters, `docs/database/`.
 
 ## Stack
 `pg`, `node-pg-migrate`. SQL migrations only. No ORM.
 
 ## Procedure
 1. Migration naming: `NNN_description.sql` (or node-pg-migrate JS files); forward-only, backward-compatible.
-2. Tables: `users`, `events`, `event_inventory`, `bookings`, `idempotency_keys`, `outbox_events`, `processed_events`, `audit_log`.
+2. Each service has its own database, credentials, migration history, and local tables. Identity owns `users`; Event Catalog owns event metadata; Inventory owns inventory/reservations; Booking owns bookings/idempotency/saga state. Each publisher owns an outbox; each consumer owns dedupe/projection tables.
 3. Constraints: unique normalized email; unique `event_code`; `CHECK (available_seats >= 0 AND available_seats <= capacity)`; status CHECKs; `tickets >= 1`; money as `bigint` paise.
 4. Transactions: helper `withTransaction(pool, fn)` with rollback on error, release client in `finally`.
-5. Lock order everywhere: `event_inventory` row first, then `bookings` row.
-6. Booking SQL uses `SELECT ... FOR UPDATE` plus conditional `UPDATE ... WHERE available_seats >= $1 RETURNING`.
-7. Outbox relay query uses `FOR UPDATE SKIP LOCKED`.
+5. Inventory alone locks or conditionally updates its own inventory rows; Booking never accesses Inventory tables.
+6. Inventory reservation SQL uses a local transaction and conditional update/row lock plus a unique idempotency key.
+7. Each service's outbox relay query uses `FOR UPDATE SKIP LOCKED` against that service's own database.
 8. Add indexes only after `EXPLAIN` evidence, except the baseline list in roadmap section 15.
 
 ## Tests first
-Integration tests with Testcontainers: constraint violations, concurrent update behavior, migration from empty database.
+Integration tests with Docker Compose: constraint violations, concurrent update behavior, and migration from an empty database for each service in isolation. Add contract tests for cross-service identifiers and event payloads.
 
 ## Never
-Edit an applied migration; use string-built SQL; add destructive down-migrations as rollback strategy.
+Edit an applied migration; use string-built SQL; add destructive down-migrations as rollback strategy; create cross-service foreign keys, joins, or shared schemas.

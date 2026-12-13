@@ -16,7 +16,7 @@
 - [ ] `git bundle create <your-full-name>.bundle --all` and `git bundle verify <your-full-name>.bundle`, or public repo URL.
 
 ## Tests to write first (RED)
-- Clean database migration run from empty.
+- Clean, isolated migration run from empty for every service database.
 - Full suite green on a clean clone.
 
 ## Exit criteria
@@ -24,5 +24,5 @@ Another engineer can reproduce the system, inspect the history and understand th
 
 ## Codex kickoff prompt (paste into the orchestrator session)
 ```text
-Act as the orchestrator. Execute docs/phases/PHASE-8-release-submission.md. Run the docs-release agent, then verify every claim in README against real evidence.
+Act as the orchestrator. Execute docs/phases/PHASE-8-release-submission.md. Verify a clean deployment of each independent microservice and its database, run the docs-release agent, then verify every README claim against real evidence. Do not consolidate services into a monolith.
 ```
