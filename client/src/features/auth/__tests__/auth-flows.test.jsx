@@ -282,4 +282,68 @@ describe('authentication flows', () => {
     expect(screen.getByLabelText('Current route')).toHaveTextContent('/login');
     expect(screen.queryByRole('button', { name: /log out/i })).not.toBeInTheDocument();
   });
+
+  it('shows inline field validation errors on login without native browser tooltips', async () => {
+    const user = userEvent.setup();
+    renderApp('/login');
+
+    const emailInput = await screen.findByLabelText(/email/i);
+    const form = emailInput.closest('form');
+    expect(form).toHaveAttribute('novalidate');
+
+    await user.click(screen.getByRole('button', { name: /log in/i }));
+    expect(await screen.findByText(/enter your email address/i)).toBeInTheDocument();
+    expect(screen.getByText(/enter your password/i)).toBeInTheDocument();
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/^password/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(loginRequest).not.toHaveBeenCalled();
+
+    await user.type(emailInput, 'asha@example.com');
+    expect(screen.queryByText(/enter your email address/i)).not.toBeInTheDocument();
+    expect(emailInput).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('shows inline field validation errors on registration for empty or invalid fields', async () => {
+    const user = userEvent.setup();
+    renderApp('/register');
+
+    const nameInput = await screen.findByLabelText(/name/i);
+    const form = nameInput.closest('form');
+    expect(form).toHaveAttribute('novalidate');
+
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+    expect(await screen.findByText(/enter your name/i)).toBeInTheDocument();
+    expect(screen.getByText(/enter your email address/i)).toBeInTheDocument();
+    expect(screen.getByText(/choose a password that meets each requirement/i)).toBeInTheDocument();
+    expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/email/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/^password/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(registerRequest).not.toHaveBeenCalled();
+  });
+
+  it('shows inline field validation errors on change-password without native browser tooltips', async () => {
+    const user = userEvent.setup();
+    restoreSession.mockResolvedValueOnce({
+      user: { ...customer, mustChangePassword: true },
+      accessToken: 'old',
+    });
+    renderApp('/change-password');
+
+    const currentInput = await screen.findByLabelText(/current password/i);
+    const form = currentInput.closest('form');
+    expect(form).toHaveAttribute('novalidate');
+
+    await user.click(screen.getByRole('button', { name: /save new password/i }));
+    expect(await screen.findByText(/enter your current password/i)).toBeInTheDocument();
+    expect(screen.getByText(/enter a new password/i)).toBeInTheDocument();
+    expect(currentInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/new password/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(changePasswordRequest).not.toHaveBeenCalled();
+
+    await user.type(currentInput, 'Pass1234');
+    await user.type(screen.getByLabelText(/new password/i), 'Pass1234');
+    await user.click(screen.getByRole('button', { name: /save new password/i }));
+    expect(await screen.findByText(/different from your current one/i)).toBeInTheDocument();
+    expect(changePasswordRequest).not.toHaveBeenCalled();
+  });
 });

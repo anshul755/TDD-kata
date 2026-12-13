@@ -96,12 +96,12 @@ export function EventForm({ event, onSubmit, onCancel, isPending = false, apiErr
       : '');
   const errorText = (field) =>
     fieldError(field) ? (
-      <span className="mt-1 block text-sm font-medium text-rose-700" id={`${field}-error`}>
+      <span className="form-field-error" id={`${field}-error`} role="alert">
         {fieldError(field)}
       </span>
     ) : null;
   const inputClass = (field) =>
-    `mt-1 w-full rounded-xl border px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-fuchsia-700 ${fieldError(field) ? 'border-rose-500' : 'border-slate-300'}`;
+    `form-input mt-1 w-full rounded-xl border px-3 py-2.5 ${fieldError(field) ? 'is-invalid border-rose-500' : 'border-slate-300'}`;
 
   return (
     <form
@@ -113,7 +113,7 @@ export function EventForm({ event, onSubmit, onCancel, isPending = false, apiErr
         {isEdit ? 'Edit event' : 'Create event'}
       </h2>
       {apiError && apiError.code !== 'EVENT_CODE_TAKEN' && (
-        <p className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800" role="alert">
+        <p className="form-error-banner" role="alert">
           {apiError.code === 'EVENT_HAS_BOOKINGS'
             ? 'Start time cannot change because this event has bookings.'
             : apiError.code === 'CAPACITY_BELOW_SOLD'
@@ -214,7 +214,7 @@ export function EventForm({ event, onSubmit, onCancel, isPending = false, apiErr
         <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
           Description
           <textarea
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-fuchsia-700"
+            className="form-input mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
             onChange={(e) => updateField('description', e.target.value)}
             rows="3"
             value={values.description}

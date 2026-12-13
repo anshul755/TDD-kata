@@ -20,9 +20,28 @@ const categories = [
 function keepVisible(rail, chip) {
   const bounds = rail.getBoundingClientRect();
   const item = chip.getBoundingClientRect();
-  if (item.left < bounds.left + 4) rail.scrollLeft += item.left - bounds.left - 4;
-  else if (item.right > bounds.right - 4) rail.scrollLeft += item.right - bounds.right + 4;
+  const inset = 36;
+  if (item.left < bounds.left + inset) rail.scrollLeft += item.left - bounds.left - inset;
+  else if (item.right > bounds.right - inset) rail.scrollLeft += item.right - bounds.right + inset;
 }
+
+function ScrollChevron({ direction }) {
+  return (
+    <svg aria-hidden="true" fill="none" height="16" viewBox="0 0 16 16" width="16">
+      <path
+        d={direction === 'left' ? 'M10 3.5L5.5 8l4.5 4.5' : 'M6 3.5L10.5 8 6 12.5'}
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.9"
+      />
+    </svg>
+  );
+}
+
+ScrollChevron.propTypes = {
+  direction: PropTypes.oneOf(['left', 'right']).isRequired,
+};
 
 export function CategoryRail({ selected, onSelect }) {
   const railRef = useRef(null);
@@ -82,6 +101,14 @@ export function CategoryRail({ selected, onSelect }) {
   }
 
   const hasOverflow = arrows.left || arrows.right;
+  const railClasses = [
+    'category-rail',
+    arrows.left ? 'can-scroll-left' : '',
+    arrows.right ? 'can-scroll-right' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <nav aria-label="Event categories" className="category-navigation">
       <button
@@ -93,9 +120,9 @@ export function CategoryRail({ selected, onSelect }) {
         onClick={() => scroll(-1)}
         type="button"
       >
-        <span aria-hidden="true">‹</span>
+        <ScrollChevron direction="left" />
       </button>
-      <div className="category-rail" id={railId} onKeyDown={handleChipKeys} ref={railRef}>
+      <div className={railClasses} id={railId} onKeyDown={handleChipKeys} ref={railRef}>
         {categories.map(({ label, value, icon }) => (
           <button
             aria-pressed={selected === value}
@@ -118,7 +145,7 @@ export function CategoryRail({ selected, onSelect }) {
         onClick={() => scroll(1)}
         type="button"
       >
-        <span aria-hidden="true">›</span>
+        <ScrollChevron direction="right" />
       </button>
     </nav>
   );

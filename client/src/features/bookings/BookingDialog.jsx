@@ -4,12 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createBooking } from '../../api/bookings.js';
 import { formatMinorToInr } from '../../utils/money.js';
 import { EventArtwork } from '../../components/EventArtwork.jsx';
-import {
-  admissionNotice,
-  eventDescriptionLabel,
-  eventNameLabel,
-  hasSimulatedInventory,
-} from '../../utils/event-copy.js';
+import { eventDescriptionLabel, eventNameLabel } from '../../utils/event-copy.js';
 
 function bookingErrorMessage(error) {
   if (error?.code === 'INSUFFICIENT_SEATS')
@@ -138,11 +133,6 @@ export function BookingDialog({ event, onClose, preview = false }) {
         </div>
 
         <EventArtwork event={event} className="booking-event-photo" eager />
-        {hasSimulatedInventory(event) && (
-          <p className="admission-notice" role="note">
-            {admissionNotice}
-          </p>
-        )}
         {detailsOnly ? (
           <div className="mt-4 space-y-3 text-sm">
             {event.venue && <p className="font-bold">{event.venue}</p>}

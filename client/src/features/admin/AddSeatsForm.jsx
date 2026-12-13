@@ -17,15 +17,49 @@ export function AddSeatsForm({ eventName, onSubmit, onCancel, isPending = false,
   }
 
   return (
-    <form className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-4" noValidate onSubmit={handleSubmit}>
+    <form
+      className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-4"
+      noValidate
+      onSubmit={handleSubmit}
+    >
       <h3 className="font-bold text-slate-900">Add seats · {eventName}</h3>
-      <label className="mt-3 block text-sm font-semibold text-slate-700">Seats to add
-        <input aria-invalid={Boolean(error)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-fuchsia-700" max="10000" min="1" onChange={(e) => { setSeats(e.target.value); setError(''); }} required step="1" type="number" value={seats} />
+      <label className="mt-3 block text-sm font-semibold text-slate-700">
+        Seats to add
+        <input
+          aria-invalid={Boolean(error)}
+          className={`form-input mt-1 w-full rounded-xl border px-3 py-2 ${error ? 'is-invalid border-rose-500' : 'border-slate-300'}`}
+          max="10000"
+          min="1"
+          onChange={(e) => {
+            setSeats(e.target.value);
+            setError('');
+          }}
+          required
+          step="1"
+          type="number"
+          value={seats}
+        />
       </label>
-      {(error || apiError) && <p className="mt-2 text-sm font-semibold text-rose-700" role="alert">{error || apiError.message || 'Could not add seats.'}</p>}
+      {(error || apiError) && (
+        <p className="form-field-error mt-2" role="alert">
+          {error || apiError.message || 'Could not add seats.'}
+        </p>
+      )}
       <div className="mt-3 flex gap-2">
-        <button className="rounded-full bg-fuchsia-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" disabled={isPending} type="submit">Add seats</button>
-        <button className="rounded-full border border-slate-300 px-4 py-2 text-sm font-bold" onClick={onCancel} type="button">Cancel</button>
+        <button
+          className="rounded-full bg-fuchsia-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+          disabled={isPending}
+          type="submit"
+        >
+          Add seats
+        </button>
+        <button
+          className="rounded-full border border-slate-300 px-4 py-2 text-sm font-bold"
+          onClick={onCancel}
+          type="button"
+        >
+          Cancel
+        </button>
       </div>
     </form>
   );

@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { listEvents, searchEvents } from '../../api/events.js';
 import { formatMinorToInr, rupeesToPaise } from '../../utils/money.js';
 import { EventCard } from './EventCard.jsx';
 import { BookingDialog } from '../bookings/BookingDialog.jsx';
 import { EventArtwork } from '../../components/EventArtwork.jsx';
+import { SelectMenu } from '../../components/SelectMenu.jsx';
 import { CategoryRail } from './CategoryRail.jsx';
-import {
-  admissionNotice,
-  eventCodeLabel,
-  eventDescriptionLabel,
-  eventNameLabel,
-  hasSimulatedInventory,
-} from '../../utils/event-copy.js';
+import { eventCodeLabel, eventDescriptionLabel, eventNameLabel } from '../../utils/event-copy.js';
 
 const DEBOUNCE_MS = 300;
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 7;
+const SORT_OPTIONS = [
+  { value: 'startsAt:asc', label: 'Soonest' },
+  { value: 'startsAt:desc', label: 'Latest' },
+  { value: 'price:asc', label: 'Price: low to high' },
+  { value: 'price:desc', label: 'Price: high to low' },
+];
 
 function readFilters(params) {
   return {
@@ -121,6 +122,8 @@ export function EventsPage() {
     queryKey: ['events', requestParams],
     queryFn: () => (hasSearch ? searchEvents(requestParams) : listEvents({ page, pageSize })),
     enabled: !validationMessage,
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: false,
   });
 
   useEffect(() => {
@@ -175,6 +178,7 @@ export function EventsPage() {
 
   const events = query.data?.items || [];
   const featuredEvent = events[0];
+  const isUpdating = query.isFetching && !query.isPending && !validationMessage;
   const pageCount = Math.max(1, Math.ceil((query.data?.total || 0) / pageSize));
   const closeBookingDialog = useCallback(() => setSelection(null), []);
   const openBooking = (event) => setSelection({ event, preview: false });
@@ -228,19 +232,15 @@ export function EventsPage() {
           <span aria-hidden="true">☷</span> Filters
           {activeFilterCount > 0 && <span className="filter-count">{activeFilterCount}</span>}
         </button>
-        <label className="sort-control">
-          <span className="sr-only">Sort events</span>
-          <select
-            aria-label="Sort events"
-            onChange={(event) => changeSort(event.target.value)}
-            value={`${searchParams.get('sortBy') || 'startsAt'}:${searchParams.get('order') || 'asc'}`}
-          >
-            <option value="startsAt:asc">Soonest</option>
-            <option value="startsAt:desc">Latest</option>
-            <option value="price:asc">Price: low to high</option>
-            <option value="price:desc">Price: high to low</option>
-          </select>
-        </label>
+        <SelectMenu
+          align="right"
+          ariaLabel="Sort events"
+          className="sort-control"
+          onChange={changeSort}
+          options={SORT_OPTIONS}
+          triggerClassName="sort-trigger"
+          value={`${searchParams.get('sortBy') || 'startsAt'}:${searchParams.get('order') || 'asc'}`}
+        />
       </div>
 
       <CategoryRail selected={filters.category} onSelect={changeCategory} />
@@ -318,14 +318,42 @@ export function EventsPage() {
       )}
 
       {query.isPending && !validationMessage && (
-        <div aria-label="Loading events" className="event-skeleton-grid" aria-live="polite">
-          {Array.from({ length: 4 }, (_, index) => (
-            <div className="event-skeleton" key={index} />
-          ))}
+        <div aria-label="Loading events" className="events-loading-skeleton" role="status">
+          <span className="sr-only">Loading events…</span>
+          <div className="spotlight-skeleton">
+            <div className="skeleton-block spotlight-skeleton-art" />
+            <div className="spotlight-skeleton-body">
+              <div className="skeleton-line is-sm" />
+              <div className="skeleton-line is-xl" />
+              <div className="skeleton-line is-md" />
+              <div className="skeleton-line is-lg" />
+              <div className="spotlight-skeleton-footer">
+                <div className="skeleton-line is-sm" />
+                <div className="skeleton-block skeleton-pill" />
+              </div>
+            </div>
+            <div className="skeleton-block spotlight-skeleton-date" />
+          </div>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }, (_, index) => (
+              <div className="event-skeleton-card" key={index}>
+                <div className="skeleton-block event-skeleton-art" />
+                <div className="event-skeleton-body">
+                  <div className="skeleton-line is-sm" />
+                  <div className="skeleton-line is-lg" />
+                  <div className="skeleton-line is-md" />
+                  <div className="event-skeleton-footer">
+                    <div className="skeleton-line is-sm" />
+                    <div className="skeleton-block skeleton-pill" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {query.isError && !validationMessage && (
-        <div className="event-error" role="alert">
+        <div className="event-error content-reveal" role="alert">
           <span aria-hidden="true" className="error-spark">
             !
           </span>
@@ -339,7 +367,7 @@ export function EventsPage() {
         </div>
       )}
       {query.isSuccess && !validationMessage && events.length === 0 && (
-        <div className="event-empty">
+        <div className="event-empty content-reveal">
           <span aria-hidden="true" className="empty-art">
             ✦
           </span>
@@ -351,10 +379,12 @@ export function EventsPage() {
         </div>
       )}
       {query.isSuccess && featuredEvent && !validationMessage && (
-        <>
-          {events.some(hasSimulatedInventory) && (
-            <p className="admission-notice" role="note">
-              {admissionNotice}
+        <div className={`events-results ${isUpdating ? 'is-updating' : 'is-ready'}`}>
+          <div aria-hidden="true" className="fetching-progress" />
+          {isUpdating && (
+            <p className="updating-status" role="status">
+              <span aria-hidden="true" className="loading-spinner" />
+              Updating events…
             </p>
           )}
           <section aria-label="Featured upcoming event" className="spotlight">
@@ -478,7 +508,7 @@ export function EventsPage() {
               onClose={closeBookingDialog}
             />
           )}
-        </>
+        </div>
       )}
     </section>
   );

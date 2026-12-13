@@ -49,3 +49,24 @@ it('uses the city selector to filter events while preserving the current categor
   );
   expect(screen.getByRole('button', { name: /jaipur/i })).toHaveAttribute('aria-expanded', 'false');
 });
+
+it('supports keyboard navigation and outside click to close the city dropdown', async () => {
+  const user = userEvent.setup();
+  renderLayout();
+  const trigger = screen.getByRole('button', { name: /all cities/i });
+  await user.click(trigger);
+
+  await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+  expect(screen.getByLabelText('Current page')).toHaveTextContent(
+    '/events?category=Music&venue=Delhi',
+  );
+  expect(screen.getByRole('button', { name: /delhi/i })).toHaveFocus();
+
+  await user.click(screen.getByRole('button', { name: /delhi/i }));
+  const cityMenu = screen.getByRole('group', { name: /choose a city/i });
+  expect(cityMenu).toHaveClass('is-open');
+  await user.click(document.body);
+  expect(screen.queryByRole('group', { name: /choose a city/i })).not.toBeInTheDocument();
+  expect(cityMenu).not.toHaveClass('is-open');
+  expect(cityMenu).toHaveAttribute('aria-hidden', 'true');
+});

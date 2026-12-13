@@ -13,6 +13,7 @@ export function AdminEventsPage() {
   const eventsQuery = useQuery({
     queryKey: ['events', 'admin'],
     queryFn: () => listEvents({ page: 1, pageSize: 100 }),
+    refetchOnWindowFocus: false,
   });
   const [formMode, setFormMode] = useState(null);
   const [activeEvent, setActiveEvent] = useState(null);
@@ -81,12 +82,22 @@ export function AdminEventsPage() {
       )}
 
       {eventsQuery.isPending && (
-        <p aria-live="polite" className="py-8 text-center text-slate-600">
-          Loading events…
-        </p>
+        <div className="grid gap-4" role="status">
+          <span className="sr-only">Loading events…</span>
+          {Array.from({ length: 3 }, (_, index) => (
+            <div className="admin-skeleton-row" key={index}>
+              <div className="skeleton-block admin-skeleton-art" />
+              <div className="admin-skeleton-body">
+                <div className="skeleton-line is-sm" />
+                <div className="skeleton-line is-lg" />
+                <div className="skeleton-line is-md" />
+              </div>
+            </div>
+          ))}
+        </div>
       )}
       {eventsQuery.isError && (
-        <div className="rounded-2xl bg-rose-50 p-5 text-rose-900" role="alert">
+        <div className="content-reveal rounded-2xl bg-rose-50 p-5 text-rose-900" role="alert">
           <p>Could not load events.</p>
           <button
             className="mt-3 font-bold underline"
@@ -98,10 +109,12 @@ export function AdminEventsPage() {
         </div>
       )}
       {eventsQuery.isSuccess && events.length === 0 && (
-        <p className="rounded-2xl bg-white p-8 text-center text-slate-600">No events found.</p>
+        <p className="content-reveal rounded-2xl bg-white p-8 text-center text-slate-600">
+          No events found.
+        </p>
       )}
       {events.length > 0 && (
-        <div className="grid gap-4">
+        <div className="content-reveal grid gap-4">
           {events.map((event) => (
             <article
               className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"

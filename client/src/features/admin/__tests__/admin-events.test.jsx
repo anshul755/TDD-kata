@@ -68,13 +68,19 @@ describe('admin event management', () => {
     await user.type(screen.getByLabelText(/^name/i), 'Summer Sounds');
     await user.type(screen.getByLabelText(/venue/i), 'Central Grounds');
     await user.type(screen.getByLabelText(/category/i), 'Music');
-    fireEvent.change(screen.getByLabelText(/starts at/i), { target: { value: '2030-06-15T18:00' } });
+    fireEvent.change(screen.getByLabelText(/starts at/i), {
+      target: { value: '2030-06-15T18:00' },
+    });
     await user.type(screen.getByLabelText(/price in rupees/i), '99.99');
     await user.type(screen.getByLabelText(/capacity/i), '100');
     await user.click(screen.getByRole('button', { name: /create event/i }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
-      unitPriceMinor: 9999,
-    })));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          unitPriceMinor: 9999,
+        }),
+      ),
+    );
   });
 
   it('converts decimal input without floating point rounding errors', async () => {
@@ -88,11 +94,15 @@ describe('admin event management', () => {
     await user.type(screen.getByLabelText(/^name/i), 'Summer Sounds');
     await user.type(screen.getByLabelText(/venue/i), 'Central Grounds');
     await user.type(screen.getByLabelText(/category/i), 'Music');
-    fireEvent.change(screen.getByLabelText(/starts at/i), { target: { value: '2030-06-15T18:00' } });
+    fireEvent.change(screen.getByLabelText(/starts at/i), {
+      target: { value: '2030-06-15T18:00' },
+    });
     await user.type(screen.getByLabelText(/price in rupees/i), '0.1');
     await user.type(screen.getByLabelText(/capacity/i), '100');
     await user.click(screen.getByRole('button', { name: /create event/i }));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ unitPriceMinor: 10 })));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ unitPriceMinor: 10 })),
+    );
   });
 
   it('creates an event and invalidates event queries so the list refreshes', async () => {
@@ -104,13 +114,21 @@ describe('admin event management', () => {
     await user.type(screen.getByLabelText(/^name/i), 'Autumn Live');
     await user.type(screen.getByLabelText(/venue/i), 'City Hall');
     await user.type(screen.getByLabelText(/category/i), 'Music');
-    fireEvent.change(screen.getByLabelText(/starts at/i), { target: { value: '2030-10-15T18:00' } });
+    fireEvent.change(screen.getByLabelText(/starts at/i), {
+      target: { value: '2030-10-15T18:00' },
+    });
     await user.type(screen.getByLabelText(/price in rupees/i), '99.99');
     await user.type(screen.getByLabelText(/capacity/i), '100');
     await user.click(screen.getByRole('button', { name: /create event/i }));
-    await waitFor(() => expect(createEvent.mock.calls[0][0]).toEqual(expect.objectContaining({
-      eventCode: 'FALL2030', unitPriceMinor: 9999, capacity: 100,
-    })));
+    await waitFor(() =>
+      expect(createEvent.mock.calls[0][0]).toEqual(
+        expect.objectContaining({
+          eventCode: 'FALL2030',
+          unitPriceMinor: 9999,
+          capacity: 100,
+        }),
+      ),
+    );
     await waitFor(() => expect(listEvents).toHaveBeenCalledTimes(2));
   });
 
@@ -124,7 +142,9 @@ describe('admin event management', () => {
     await user.type(screen.getByLabelText(/^name/i), 'Another Show');
     await user.type(screen.getByLabelText(/venue/i), 'City Hall');
     await user.type(screen.getByLabelText(/category/i), 'Music');
-    fireEvent.change(screen.getByLabelText(/starts at/i), { target: { value: '2030-10-15T18:00' } });
+    fireEvent.change(screen.getByLabelText(/starts at/i), {
+      target: { value: '2030-10-15T18:00' },
+    });
     await user.type(screen.getByLabelText(/price in rupees/i), '99.99');
     await user.type(screen.getByLabelText(/capacity/i), '100');
     await user.click(screen.getByRole('button', { name: /create event/i }));
@@ -156,9 +176,26 @@ describe('admin event management', () => {
 
   it('does not render the admin page for a customer', () => {
     renderWithProviders(
-      <AdminRoute><p>Admin event tools</p></AdminRoute>,
+      <AdminRoute>
+        <p>Admin event tools</p>
+      </AdminRoute>,
     );
     expect(screen.getByRole('heading', { name: /forbidden/i })).toBeInTheDocument();
     expect(screen.queryByText('Admin event tools')).not.toBeInTheDocument();
+  });
+
+  it('shows skeleton rows while admin events are loading', async () => {
+    let resolveEvents;
+    listEvents.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveEvents = resolve;
+      }),
+    );
+    renderWithProviders(<AdminEventsPage />);
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent(/loading events/i);
+    expect(status.querySelectorAll('.admin-skeleton-row')).toHaveLength(3);
+    resolveEvents({ items: [], page: 1, pageSize: 100, total: 0 });
+    expect(await screen.findByText(/no events found/i)).toBeInTheDocument();
   });
 });

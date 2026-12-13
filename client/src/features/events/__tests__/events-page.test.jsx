@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -42,8 +42,8 @@ function renderEvents(initialEntry = '/events') {
 }
 
 beforeEach(() => {
-  listEvents.mockReset().mockResolvedValue({ items: [event], page: 1, pageSize: 20, total: 1 });
-  searchEvents.mockReset().mockResolvedValue({ items: [event], page: 1, pageSize: 20, total: 1 });
+  listEvents.mockReset().mockResolvedValue({ items: [event], page: 1, pageSize: 7, total: 1 });
+  searchEvents.mockReset().mockResolvedValue({ items: [event], page: 1, pageSize: 7, total: 1 });
 });
 
 afterEach(() => vi.useRealTimers());
@@ -72,7 +72,7 @@ describe('event discovery', () => {
             name: 'Summer',
             minPriceMinor: 150000,
             page: 1,
-            pageSize: 20,
+            pageSize: 7,
           }),
         ),
       { timeout: 2000 },
@@ -100,7 +100,7 @@ describe('event discovery', () => {
   });
 
   it('shows the empty state', async () => {
-    listEvents.mockResolvedValueOnce({ items: [], page: 1, pageSize: 20, total: 0 });
+    listEvents.mockResolvedValueOnce({ items: [], page: 1, pageSize: 7, total: 0 });
     renderEvents();
     expect(await screen.findByText(/no plans match/i)).toBeInTheDocument();
   });
@@ -114,12 +114,12 @@ describe('event discovery', () => {
     expect(searchEvents).toHaveBeenCalledTimes(2);
   });
 
-  it('paginates results and requests the next page', async () => {
-    listEvents.mockResolvedValue({ items: [event], page: 1, pageSize: 20, total: 45 });
+  it('paginates results with 7 events per page and requests the next page', async () => {
+    listEvents.mockResolvedValue({ items: [event], page: 1, pageSize: 7, total: 20 });
     renderEvents();
     await screen.findByRole('heading', { name: 'Summer Sounds' });
     await userEvent.click(screen.getByRole('button', { name: /next/i }));
-    await waitFor(() => expect(listEvents).toHaveBeenLastCalledWith({ page: 2, pageSize: 20 }));
+    await waitFor(() => expect(listEvents).toHaveBeenLastCalledWith({ page: 2, pageSize: 7 }));
     expect(screen.getByText(/page 2 of 3/i)).toBeInTheDocument();
   });
 
@@ -130,5 +130,61 @@ describe('event discovery', () => {
     ).toBeInTheDocument();
     expect(listEvents).not.toHaveBeenCalled();
     expect(searchEvents).not.toHaveBeenCalled();
+  });
+
+  it('shows a matching spotlight and 6-card skeleton while loading, then keeps content visible during page transitions', async () => {
+    const user = userEvent.setup();
+    let resolvePage1;
+    let resolvePage2;
+    listEvents
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolvePage1 = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolvePage2 = resolve;
+        }),
+      );
+
+    renderEvents();
+    const loadingRegion = screen.getByRole('status', { name: 'Loading events' });
+    expect(loadingRegion.querySelector('.spotlight-skeleton')).toBeInTheDocument();
+    expect(loadingRegion.querySelectorAll('.event-skeleton-card')).toHaveLength(6);
+
+    resolvePage1({ items: [event], page: 1, pageSize: 7, total: 14 });
+    expect(await screen.findByRole('heading', { name: 'Summer Sounds' })).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading events' })).not.toBeInTheDocument();
+
+    const resultsRegion = document.querySelector('.events-results');
+    expect(resultsRegion).toHaveClass('is-ready');
+
+    await user.click(screen.getByRole('button', { name: /next/i }));
+    await waitFor(() => expect(resultsRegion).toHaveClass('is-updating'));
+    expect(screen.getByRole('heading', { name: 'Summer Sounds' })).toBeInTheDocument();
+    expect(screen.getByText(/updating events/i)).toBeInTheDocument();
+
+    resolvePage2({
+      items: [{ ...event, id: 'event-2', name: 'Midnight Jazz', eventCode: 'JAZZ26' }],
+      page: 2,
+      pageSize: 7,
+      total: 14,
+    });
+    expect(await screen.findByRole('heading', { name: 'Midnight Jazz' })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.events-results')).toHaveClass('is-ready'));
+  });
+
+  it('does not reload events when the browser tab regains focus', async () => {
+    renderEvents();
+    expect(await screen.findByRole('heading', { name: 'Summer Sounds' })).toBeInTheDocument();
+    expect(listEvents).toHaveBeenCalledTimes(1);
+
+    fireEvent(window, new Event('visibilitychange'));
+    fireEvent(window, new Event('focus'));
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(listEvents).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.events-results')).not.toHaveClass('is-updating');
   });
 });

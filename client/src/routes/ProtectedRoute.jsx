@@ -6,7 +6,13 @@ import { Forbidden } from '../pages/Pages.jsx';
 export function ProtectedRoute({ children, adminOnly = false }) {
   const { isAuthenticated, user, recovery, recover } = useAuth();
   const location = useLocation();
-  if (recovery === 'pending') return <p role="status">Checking your session…</p>;
+  if (recovery === 'pending')
+    return (
+      <div className="session-loading" role="status">
+        <span aria-hidden="true" className="loading-spinner" />
+        <span>Checking your session…</span>
+      </div>
+    );
   if (recovery === 'failed')
     return (
       <div role="alert">

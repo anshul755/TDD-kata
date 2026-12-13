@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -133,7 +133,7 @@ describe('immersive event discovery', () => {
     expect(screen.getByRole('button', { name: /exhibitions/i })).toBeInTheDocument();
   });
 
-  it('shows clean event copy with a concise admission notice on listings and previews', async () => {
+  it('shows clean event copy without an admission notice banner on listings or previews', async () => {
     const user = userEvent.setup();
     listEvents.mockResolvedValueOnce({
       items: [
@@ -152,12 +152,11 @@ describe('immersive event discovery', () => {
     });
     renderDiscovery();
 
-    expect(await screen.findByRole('note')).toHaveTextContent(
-      /reservations here do not grant entry/i,
-    );
     expect(
-      screen.getByRole('heading', { name: 'A night of stand-up', exact: true }),
+      await screen.findByRole('heading', { name: 'A night of stand-up', exact: true }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(screen.queryByText(/reservations here do not grant entry/i)).not.toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Indie by the sea', exact: true }),
     ).toBeInTheDocument();
@@ -166,8 +165,49 @@ describe('immersive event discovery', () => {
     await user.click(screen.getByRole('button', { name: 'View details for A night of stand-up' }));
     const dialog = screen.getByRole('dialog', { name: 'A night of stand-up' });
     expect(dialog).toHaveTextContent('Stand-up comedy.');
-    expect(dialog).toHaveTextContent(/reservations here do not grant entry/i);
+    expect(dialog).not.toHaveTextContent(/reservations here do not grant entry/i);
     expect(dialog).not.toHaveTextContent(/demo|sample inventory/i);
+  });
+
+  it('provides an accessible custom sort dropdown that updates event sorting', async () => {
+    const user = userEvent.setup();
+    renderDiscovery();
+
+    await screen.findByRole('heading', { name: /a night of stand-up/i });
+    const sortTrigger = screen.getByRole('combobox', { name: /sort events/i });
+    expect(sortTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(sortTrigger).toHaveTextContent('Soonest');
+
+    await user.click(sortTrigger);
+    expect(sortTrigger).toHaveAttribute('aria-expanded', 'true');
+    const listbox = screen.getByRole('listbox', { name: /sort events/i });
+    expect(listbox).toHaveClass('is-open');
+    expect(within(listbox).getByRole('option', { name: 'Soonest' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    await user.click(within(listbox).getByRole('option', { name: 'Price: low to high' }));
+    await waitFor(() =>
+      expect(searchEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sortBy: 'price', order: 'asc' }),
+      ),
+    );
+    expect(sortTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(listbox).not.toHaveClass('is-open');
+    expect(listbox).toHaveAttribute('aria-hidden', 'true');
+    expect(sortTrigger).toHaveTextContent('Price: low to high');
+    expect(sortTrigger).toHaveFocus();
+
+    await user.click(sortTrigger);
+    await user.keyboard('{ArrowDown}{Escape}');
+    expect(screen.queryByRole('listbox', { name: /sort events/i })).not.toBeInTheDocument();
+    expect(listbox).not.toHaveClass('is-open');
+    expect(sortTrigger).toHaveFocus();
+
+    await user.click(sortTrigger);
+    await user.click(document.body);
+    expect(screen.queryByRole('listbox', { name: /sort events/i })).not.toBeInTheDocument();
   });
 
   it('keeps advanced filters tucked away until requested', async () => {
@@ -193,5 +233,39 @@ describe('immersive event discovery', () => {
     expect(screen.getByText(/upcoming near you/i)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /all upcoming events/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /indie by the sea/i })).toBeInTheDocument();
+  });
+
+  it('updates category rail edge fade classes and scroll controls cleanly when overflowing', async () => {
+    renderDiscovery();
+    const nav = await screen.findByRole('navigation', { name: 'Event categories' });
+    const rail = nav.querySelector('.category-rail');
+    expect(rail).not.toBeNull();
+
+    Object.defineProperty(rail, 'clientWidth', { configurable: true, value: 600 });
+    Object.defineProperty(rail, 'scrollWidth', { configurable: true, value: 1100 });
+    Object.defineProperty(rail, 'scrollLeft', { configurable: true, writable: true, value: 0 });
+
+    fireEvent.scroll(rail);
+    await waitFor(() => expect(rail).toHaveClass('can-scroll-right'));
+    expect(rail).not.toHaveClass('can-scroll-left');
+
+    const prevButton = screen.getByRole('button', { name: 'Scroll categories left' });
+    const nextButton = screen.getByRole('button', { name: 'Scroll categories right' });
+    expect(prevButton).toBeDisabled();
+    expect(nextButton).toBeEnabled();
+    expect(prevButton.querySelector('svg')).not.toBeNull();
+    expect(nextButton.querySelector('svg')).not.toBeNull();
+
+    rail.scrollLeft = 200;
+    fireEvent.scroll(rail);
+    await waitFor(() => expect(rail).toHaveClass('can-scroll-left'));
+    expect(rail).toHaveClass('can-scroll-right');
+    expect(prevButton).toBeEnabled();
+
+    rail.scrollLeft = 500;
+    fireEvent.scroll(rail);
+    await waitFor(() => expect(rail).not.toHaveClass('can-scroll-right'));
+    expect(rail).toHaveClass('can-scroll-left');
+    expect(nextButton).toBeDisabled();
   });
 });

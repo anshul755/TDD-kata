@@ -100,7 +100,11 @@ BookingCard.propTypes = {
 };
 
 export function MyBookingsPage() {
-  const query = useQuery({ queryKey: ['my-bookings'], queryFn: listMyBookings });
+  const query = useQuery({
+    queryKey: ['my-bookings'],
+    queryFn: listMyBookings,
+    refetchOnWindowFocus: false,
+  });
   const queryClient = useQueryClient();
   const [bookingToCancel, setBookingToCancel] = useState(null);
   const [actionMessage, setActionMessage] = useState('');
@@ -162,12 +166,28 @@ export function MyBookingsPage() {
         </p>
       )}
       {query.isPending && (
-        <p aria-live="polite" className="py-10 text-center text-slate-600">
-          Loading your bookings…
-        </p>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2" role="status">
+          <span className="sr-only">Loading your bookings…</span>
+          {Array.from({ length: 2 }, (_, index) => (
+            <div className="booking-skeleton-card" key={index}>
+              <div className="skeleton-block booking-skeleton-art" />
+              <div className="skeleton-line is-lg" />
+              <div className="skeleton-line is-sm" />
+              <div className="booking-skeleton-meta">
+                <div className="skeleton-line" />
+                <div className="skeleton-line" />
+                <div className="skeleton-line" />
+                <div className="skeleton-line" />
+              </div>
+            </div>
+          ))}
+        </div>
       )}
       {query.isError && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center" role="alert">
+        <div
+          className="content-reveal rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center"
+          role="alert"
+        >
           <p className="font-bold text-rose-900">Could not load your bookings.</p>
           <button
             className="mt-3 rounded-full bg-slate-950 px-5 py-2 font-bold text-white"
@@ -179,12 +199,12 @@ export function MyBookingsPage() {
         </div>
       )}
       {query.isSuccess && query.data.items.length === 0 && (
-        <p className="rounded-2xl border border-slate-200 bg-white px-5 py-12 text-center text-slate-600">
+        <p className="content-reveal rounded-2xl border border-slate-200 bg-white px-5 py-12 text-center text-slate-600">
           No bookings yet. Find an event to get started.
         </p>
       )}
       {query.isSuccess && query.data.items.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="content-reveal grid grid-cols-1 gap-4 md:grid-cols-2">
           {query.data.items.map((booking) => (
             <BookingCard booking={booking} key={booking.id} onCancel={openCancellation} />
           ))}
