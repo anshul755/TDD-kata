@@ -1,6 +1,20 @@
 @import 'tailwindcss';
+
+@font-face {
+  font-family: Manrope;
+  src: url('/fonts/manrope-latin-variable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: Manrope, system-ui, sans-serif;
+  --font-weight-black: 800;
+}
+
 :root {
-  font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-sans);
   color: #161719;
   background: #f6f5f2;
   font-synthesis: none;
@@ -18,7 +32,8 @@ body {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 button {
@@ -286,7 +301,7 @@ select:focus-visible {
 }
 .home-hero h1 em {
   color: #ee8465;
-  font-family: Georgia, serif;
+  font-family: inherit;
   font-weight: 500;
 }
 .home-intro {
@@ -675,7 +690,7 @@ select:focus-visible {
 }
 .discovery-heading h1 span {
   color: #e96c50;
-  font-family: Georgia, serif;
+  font-family: inherit;
   font-weight: 500;
   font-style: italic;
 }
