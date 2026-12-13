@@ -41,7 +41,7 @@ const testEnvironment = Object.freeze({
   BOOKING_SERVICE_URL: 'http://localhost:4104',
   INVENTORY_SERVICE_TOKEN: 'e2e_fixed_inventory_service_token_abcdefghijklmnopqrstuvwxyz',
   BOOKING_SERVICE_TOKEN: 'e2e_fixed_booking_service_token_abcdefghijklmnopqrstuvwxyz',
-  EVENT_CATALOG_SERVICE_TOKEN: 'e2e_fixed_catalog_service_token_abcdefghijklmnopqrstuvwxyz',
+  EVENT_CATALOG_SERVICE_TOKEN: 'e2e_fixed_booking_service_token_abcdefghijklmnopqrstuvwxyz',
   REDIS_URL: 'redis://127.0.0.1:6379',
   KAFKA_BROKERS: '127.0.0.1:9092',
   VITE_API_URL: 'http://localhost:4000',

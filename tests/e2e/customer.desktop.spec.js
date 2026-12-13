@@ -36,7 +36,7 @@ test('customer registers, searches, books, sees history, cancels, and gets seats
   await expect(cancelDialog.getByText(`Cancel 2 tickets for ${eventName}?`)).toBeVisible();
   await cancelDialog.getByRole('button', { name: 'Cancel booking' }).click();
   await expect(page.getByRole('status')).toContainText(`${eventName} booking cancelled.`);
-  await expect(booking.getByText('Cancelled')).toBeVisible();
+  await expect(booking.getByText('Cancelled', { exact: true })).toBeVisible();
 
   await page.getByRole('link', { name: 'Explore' }).click();
   await expect(page.getByRole('article', { name: `${eventName} event` })).toContainText('Only 6 left');
@@ -56,7 +56,10 @@ test('customer is forbidden from admin UI and API mutations', async ({ page }) =
   accessToken = (await loginResponse.json()).accessToken;
   await expect(page.getByRole('heading', { name: 'Events in your city' })).toBeVisible();
 
-  await page.goto('/admin');
+  await page.evaluate(() => {
+    window.history.pushState({}, '', '/admin');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
   await expect(page.getByRole('heading', { name: 'Forbidden' })).toBeVisible();
 
   const response = await page.request.post('http://localhost:4000/api/events', {

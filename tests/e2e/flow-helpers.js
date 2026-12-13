@@ -31,7 +31,7 @@ async function bookEvent(page, eventName, tickets = 1) {
   await card.getByRole('button', { name: 'Book' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: `Book ${eventName}` })).toBeVisible();
-  if (tickets !== 1) await dialog.getByLabel('Tickets').fill(String(tickets));
+  if (tickets !== 1) await dialog.getByRole('spinbutton', { name: 'Tickets' }).fill(String(tickets));
   await dialog.getByRole('button', { name: 'Confirm booking' }).click();
   await expect(dialog.getByRole('heading', { name: 'Booking confirmed' })).toBeVisible();
   return dialog;
