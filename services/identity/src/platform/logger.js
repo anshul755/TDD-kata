@@ -7,6 +7,9 @@ function createLogger(config = {}, destination) {
       paths: [
         'authorization',
         'req.headers.authorization',
+        'req.headers.cookie',
+        'req.headers["x-session-id"]',
+        'res.headers["x-session-id"]',
         'password',
         'passwordHash',
         'password_hash',

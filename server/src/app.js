@@ -54,7 +54,7 @@ function createApp({
 
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(cors({ origin: config.corsOrigins }));
+  app.use(cors({ origin: config.corsOrigins, credentials: true }));
   app.use(requestId);
   app.use(express.json({ limit: '100kb' }));
   app.use(pinoHttp({ logger, genReqId: (req) => req.id }));

@@ -1,4 +1,7 @@
 const { changePasswordSchema, loginSchema, registerUserSchema } = require('./schemas');
+const { z } = require('zod');
+const sessionAction = z.enum(['start', 'restore', 'logout']).optional();
+const emptyCommand = z.object({}).strict();
 
 function toPublicUser(user) {
   return {
@@ -10,7 +13,12 @@ function toPublicUser(user) {
   };
 }
 
-function createAuthController({ registerUserUseCase, loginUseCase, changePasswordUseCase }) {
+function createAuthController({
+  registerUserUseCase,
+  loginUseCase,
+  changePasswordUseCase,
+  browserSessions,
+}) {
   return {
     register: async (req, res, next) => {
       try {
@@ -27,8 +35,23 @@ function createAuthController({ registerUserUseCase, loginUseCase, changePasswor
     },
     login: async (req, res, next) => {
       try {
-        const command = loginSchema.parse(req.body);
-        const result = await loginUseCase.execute(command);
+        res.set('Cache-Control', 'no-store');
+        const action = sessionAction.parse(req.get('X-Browser-Session'));
+        const id = req.get('X-Session-Id');
+        if (action === 'logout' || action === 'restore') emptyCommand.parse(req.body);
+        if (action === 'logout') {
+          await browserSessions.logout(id);
+          return res.status(204).end();
+        }
+        const result =
+          action === 'restore'
+            ? await browserSessions.restore(id)
+            : await loginUseCase.execute(loginSchema.parse(req.body));
+        if (action === 'start') {
+          const session = await browserSessions.start(result, id);
+          res.set('X-Session-Id', session.id);
+          res.set('X-Session-Ttl', String(session.ttl));
+        }
         res.status(200).json({
           accessToken: result.accessToken,
           tokenType: result.tokenType,

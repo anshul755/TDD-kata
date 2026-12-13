@@ -8,6 +8,7 @@ function createGatewayRouters(config, { rateLimiters = {} } = {}) {
       path: '/api/auth',
       router: createAuthRouter({
         baseUrl: config.identityServiceUrl,
+        corsOrigins: config.corsOrigins,
         loginLimiter: rateLimiters.loginLimiter,
       }),
     },

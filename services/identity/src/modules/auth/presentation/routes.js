@@ -1,9 +1,16 @@
 const express = require('express');
 const { createAuthController } = require('./controller');
 
-function createAuthRouter({ registerUserUseCase, loginUseCase, changePasswordUseCase, authenticate }) {
+function createAuthRouter({
+  registerUserUseCase,
+  loginUseCase,
+  changePasswordUseCase,
+  authenticate,
+  browserSessions,
+}) {
   const router = express.Router();
   const controller = createAuthController({
+    browserSessions,
     registerUserUseCase,
     loginUseCase,
     changePasswordUseCase,

@@ -18,17 +18,17 @@ class JwtTokenService {
     this.clock = clock;
   }
 
-  sign(user) {
+  sign(user, deadline) {
     const issuedAt = Math.floor(this.clock.now().getTime() / 1000);
     return jwt.sign(
-      { role: user.role, iat: issuedAt },
+      { role: user.role, iat: issuedAt, ...(deadline ? { exp: deadline } : {}) },
       this.secret,
       {
         algorithm: 'HS256',
         subject: user.id,
         issuer: this.issuer,
         audience: this.audience,
-        expiresIn: this.expiresIn,
+        ...(deadline ? {} : { expiresIn: this.expiresIn }),
       },
     );
   }
