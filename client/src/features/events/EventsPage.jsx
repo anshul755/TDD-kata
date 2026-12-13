@@ -16,6 +16,12 @@ const categories = [
   { label: 'Theatre', value: 'Theatre', icon: '✺' },
   { label: 'Nightlife', value: 'Nightlife', icon: '✧' },
   { label: 'Sports', value: 'Sports', icon: '◉' },
+  { label: 'Festivals', value: 'Festivals', icon: '✺' },
+  { label: 'Food & drink', value: 'Food & Drink', icon: '☕' },
+  { label: 'Workshops', value: 'Workshops', icon: '✦' },
+  { label: 'Exhibitions', value: 'Exhibitions', icon: '▧' },
+  { label: 'Social', value: 'Social', icon: '♡' },
+  { label: 'Experiences', value: 'Experiences', icon: '⌖' },
 ];
 
 function readFilters(params) {
@@ -367,6 +373,12 @@ export function EventsPage() {
       )}
       {query.isSuccess && featuredEvent && !validationMessage && (
         <>
+          {events.some((event) => event.description?.startsWith('DEMO LISTING:')) && (
+            <p className="demo-catalog-notice" role="note">
+              Demo catalog with sample ticket availability and prices. Demo bookings are not
+              official tickets and do not grant entry.
+            </p>
+          )}
           <section aria-label="Featured upcoming event" className="spotlight">
             <div
               className={`spotlight-art category-art-${featuredEvent.category.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
