@@ -133,23 +133,41 @@ describe('immersive event discovery', () => {
     expect(screen.getByRole('button', { name: /exhibitions/i })).toBeInTheDocument();
   });
 
-  it('clearly labels sample event data and availability as demo-only', async () => {
+  it('shows clean event copy with a concise admission notice on listings and previews', async () => {
+    const user = userEvent.setup();
     listEvents.mockResolvedValueOnce({
       items: [
         {
           ...events[0],
-          description: 'DEMO LISTING: sample inventory only. Not an official ticket offer.',
+          name: 'A night of stand-up (Demo listing)',
+          eventCode: 'DEMO_STANDUP',
+          description:
+            'DEMO LISTING: sample inventory only; inspired by current India event categories. Not an official ticket or valid entry pass. Stand-up comedy.',
         },
+        { ...events[1], name: 'Indie by the sea (Demo screening)' },
       ],
       page: 1,
       pageSize: 20,
-      total: 1,
+      total: 2,
     });
     renderDiscovery();
 
     expect(await screen.findByRole('note')).toHaveTextContent(
-      /demo catalog.*sample ticket availability.*not official tickets/i,
+      /reservations here do not grant entry/i,
     );
+    expect(
+      screen.getByRole('heading', { name: 'A night of stand-up', exact: true }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Indie by the sea', exact: true }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Stand-up comedy.')).toBeInTheDocument();
+    expect(screen.queryByText(/demo|sample inventory/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'View details for A night of stand-up' }));
+    const dialog = screen.getByRole('dialog', { name: 'A night of stand-up' });
+    expect(dialog).toHaveTextContent('Stand-up comedy.');
+    expect(dialog).toHaveTextContent(/reservations here do not grant entry/i);
+    expect(dialog).not.toHaveTextContent(/demo|sample inventory/i);
   });
 
   it('keeps advanced filters tucked away until requested', async () => {
