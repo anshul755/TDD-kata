@@ -191,13 +191,12 @@ export function EventsPage() {
     <section aria-labelledby="events-heading" className="space-y-8 pb-8">
       <div className="discovery-heading">
         <div>
-          <p className="eyebrow">GO OUT. FEEL MORE.</p>
           <h1 id="events-heading">
             Find your next
             <br className="sm:hidden" /> <span>good time.</span>
           </h1>
           <p className="discovery-subtitle">
-            The best things happening around you, all in one place.
+            Search upcoming events by category, venue, date or price.
           </p>
         </div>
         <div className="discovery-count" aria-live="polite">
@@ -213,12 +212,12 @@ export function EventsPage() {
           <span aria-hidden="true" className="search-glyph">
             ⌕
           </span>
-          <span className="sr-only">Search events, artists and venues</span>
+          <span className="sr-only">Search by event name</span>
           <input
             aria-label="Search events, artists and venues"
             autoComplete="off"
             onChange={(event) => changeFilter('name', event.target.value)}
-            placeholder="Events, artists, venues…"
+            placeholder="Search by event name"
             type="search"
             value={filters.name}
           />
@@ -384,6 +383,9 @@ export function EventsPage() {
               className={`spotlight-art category-art-${featuredEvent.category.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
               aria-hidden="true"
             >
+              {featuredEvent.category.toLowerCase() === 'music' && (
+                <img className="spotlight-photo" src="/concert-night.jpg" alt="" />
+              )}
               <span className="spotlight-orbit orbit-one" />
               <span className="spotlight-orbit orbit-two" />
               <span className="spotlight-glyph">

@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types';
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 
 const categories = [
   { label: 'Live music', caption: 'Concerts & gigs', icon: '♫', value: 'Music', tone: 'music' },
@@ -10,75 +11,61 @@ const categories = [
 ];
 
 export function Home() {
+  const [name, setName] = useState('');
+  const navigate = useNavigate();
+
+  function searchEvents(event) {
+    event.preventDefault();
+    const search = name.trim() ? new URLSearchParams({ name: name.trim() }).toString() : '';
+    navigate({ pathname: '/events', search });
+  }
+
   return (
     <div className="home-page">
       <section aria-labelledby="home-heading" className="home-hero">
         <div className="home-hero-copy">
-          <p className="home-eyebrow">
-            <span /> THE CITY IS YOURS
-          </p>
           <h1 id="home-heading">
-            Make room
-            <br />
-            for <em>something</em>
-            <br />
-            memorable.
+            Find your next <em>night out.</em>
           </h1>
           <p className="home-intro">
-            Concerts that give you chills. Comedy that hurts your cheeks. Little plans that turn
-            into big nights.
+            Explore live music, stand-up, theatre and more. Find an event and book your tickets.
           </p>
-          <Link className="home-cta" to="/events">
-            Find your next plan <span aria-hidden="true">↗</span>
+          <form className="home-search" onSubmit={searchEvents} role="search">
+            <label className="sr-only" htmlFor="home-event-name">
+              Event name
+            </label>
+            <input
+              id="home-event-name"
+              type="search"
+              placeholder="Search by event name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <button type="submit">Search</button>
+          </form>
+          <Link className="home-browse" to="/events">
+            Browse all events <span aria-hidden="true">↗</span>
           </Link>
-          <p className="home-hero-note">Good nights start with a little curiosity.</p>
         </div>
-        <div aria-hidden="true" className="home-hero-art">
-          <div className="hero-sun" />
-          <div className="hero-ring hero-ring-one" />
-          <div className="hero-ring hero-ring-two" />
-          <div className="hero-ticket">
-            <span className="ticket-kicker">
-              YOUR NEXT
-              <br />
-              GOOD TIME
-            </span>
-            <span className="ticket-glyph">♫</span>
-            <span className="ticket-cta">
-              PICK A PLAN <b>↗</b>
-            </span>
-          </div>
-          <span className="hero-art-caption caption-one">LIVE A LITTLE</span>
-          <span className="hero-art-caption caption-two">OUT TONIGHT?</span>
-          <span className="hero-spark spark-one">✳</span>
-          <span className="hero-spark spark-two">✦</span>
-        </div>
-        <div className="hero-bottom-line">
-          <span>01 — FIND YOUR THING</span>
-          <span>
-            GOOD PLANS, CLOSE BY <b>↓</b>
-          </span>
-        </div>
+        <img className="home-concert-photo" src="/concert-night.jpg" alt="" fetchPriority="high" />
       </section>
 
       <section aria-labelledby="category-heading" className="home-category-section">
         <div className="home-section-heading">
           <div>
-            <p className="eyebrow">PICK YOUR MOOD</p>
-            <h2 id="category-heading">What are we doing tonight?</h2>
+            <h2 id="category-heading">Browse by category</h2>
           </div>
           <Link className="subtle-link" to="/events">
             See everything <span aria-hidden="true">→</span>
           </Link>
         </div>
         <div className="home-category-grid">
-          {categories.map((category, index) => (
+          {categories.map((category) => (
             <Link
               className={`home-category-card tone-${category.tone}`}
               key={category.value}
               to={`/events?category=${encodeURIComponent(category.value)}`}
             >
-              <span className="home-category-index">0{index + 1}</span>
               <span aria-hidden="true" className="home-category-icon">
                 {category.icon}
               </span>
@@ -90,21 +77,6 @@ export function Home() {
             </Link>
           ))}
         </div>
-      </section>
-
-      <section aria-labelledby="home-discovery-heading" className="home-discovery-banner">
-        <div>
-          <p className="eyebrow">THE GOOD STUFF IS OUT THERE</p>
-          <h2 id="home-discovery-heading">
-            Your next story
-            <br />
-            is one plan away.
-          </h2>
-        </div>
-        <Link className="home-discovery-link" to="/events">
-          Explore upcoming events <span aria-hidden="true">↗</span>
-        </Link>
-        <span aria-hidden="true" className="banner-orbit" />
       </section>
     </div>
   );

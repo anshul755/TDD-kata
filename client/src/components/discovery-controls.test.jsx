@@ -13,7 +13,11 @@ function Address() {
 function renderLayout() {
   return render(
     <MemoryRouter initialEntries={['/events?category=Music&page=2']}>
-      <AuthProvider><Layout><Address /></Layout></AuthProvider>
+      <AuthProvider>
+        <Layout>
+          <Address />
+        </Layout>
+      </AuthProvider>
     </MemoryRouter>,
   );
 }
@@ -40,6 +44,8 @@ it('uses the city selector to filter events while preserving the current categor
   renderLayout();
   await user.click(screen.getByRole('button', { name: /all cities/i }));
   await user.click(screen.getByRole('button', { name: 'Jaipur' }));
-  expect(screen.getByLabelText('Current page')).toHaveTextContent('/events?category=Music&venue=Jaipur');
+  expect(screen.getByLabelText('Current page')).toHaveTextContent(
+    '/events?category=Music&venue=Jaipur',
+  );
   expect(screen.getByRole('button', { name: /jaipur/i })).toHaveAttribute('aria-expanded', 'false');
 });

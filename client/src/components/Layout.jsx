@@ -1,7 +1,10 @@
 import PropTypes from 'prop-types';
-import { useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
+import { ThemeToggle } from './ThemeToggle.jsx';
+
+const cities = ['Mumbai', 'Delhi', 'Bengaluru', 'Jaipur', 'Pune'];
 
 const primaryNavigation = [
   { label: 'Home', to: '/', icon: '⌂' },
@@ -12,8 +15,20 @@ const primaryNavigation = [
 export function Layout({ children }) {
   const { isAuthenticated, user, logout } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+  const cityButton = useRef(null);
   const [cityOpen, setCityOpen] = useState(false);
-  const [city, setCity] = useState('Mumbai');
+  const filters = new URLSearchParams(location.pathname === '/events' ? location.search : '');
+  const city = cities.find((name) => name === filters.get('venue'));
+
+  function selectCity(name) {
+    if (name) filters.set('venue', name);
+    else filters.delete('venue');
+    filters.delete('page');
+    navigate({ pathname: '/events', search: filters.toString() });
+    setCityOpen(false);
+    cityButton.current?.focus();
+  }
   const links = isAuthenticated
     ? [
         ['Explore', '/events'],
@@ -38,38 +53,47 @@ export function Layout({ children }) {
         <div className="header-main">
           <Link aria-label="Event Ticket home" className="brand-lockup" to="/">
             <span aria-hidden="true" className="brand-mark">
-              d.
+              w.
             </span>
             <span>
               weekend<span className="brand-dot">.</span>
             </span>
           </Link>
-          <div className="location-wrap">
-            <span className="location-label">YOUR CITY</span>
+          <div
+            className="location-wrap"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setCityOpen(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && cityOpen) {
+                setCityOpen(false);
+                cityButton.current?.focus();
+              }
+            }}
+          >
             <button
               aria-expanded={cityOpen}
               className="location-button"
+              ref={cityButton}
               onClick={() => setCityOpen(!cityOpen)}
               type="button"
             >
               <span aria-hidden="true">⌖</span>
-              {city}
+              {city || 'All cities'}
               <span aria-hidden="true" className="location-chevron">
                 ⌄
               </span>
             </button>
             {cityOpen && (
               <div aria-label="Choose a city" className="city-menu" role="group">
-                {['Mumbai', 'Delhi', 'Bengaluru', 'Pune'].map((name) => (
+                {['', ...cities].map((name) => (
                   <button
+                    aria-pressed={name === (city || '')}
                     key={name}
-                    onClick={() => {
-                      setCity(name);
-                      setCityOpen(false);
-                    }}
+                    onClick={() => selectCity(name)}
                     type="button"
                   >
-                    {name}
+                    {name || 'All cities'}
                   </button>
                 ))}
               </div>
@@ -95,6 +119,7 @@ export function Layout({ children }) {
               </Link>
             )}
           </nav>
+          <ThemeToggle />
           <div className="mobile-account">
             <Link
               aria-label={isAuthenticated ? 'My account' : 'Log in'}
