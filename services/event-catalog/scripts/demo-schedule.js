@@ -63,7 +63,8 @@ const schedule = [
   {
     eventCode: 'DEMO_RAAVAN_27',
     name: 'Raavanleela',
-    description: 'A village theatre troupe struggles to keep its Ramleela on track in this Hindi comedy.',
+    description:
+      'A village theatre troupe struggles to keep its Ramleela on track in this Hindi comedy.',
     venue: 'Experimental Theatre, NCPA, Mumbai',
     category: 'Theatre',
     startsAt: '2027-02-16T13:30:00.000Z',

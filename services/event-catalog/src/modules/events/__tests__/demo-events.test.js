@@ -1,6 +1,12 @@
-const { DEMO_EVENTS, assertSafeDemoSeed, seedDemoEvents } = require('../../../../scripts/demo-events');
+const {
+  DEMO_EVENTS,
+  assertSafeDemoSeed,
+  seedDemoEvents,
+} = require('../../../../scripts/demo-events');
 
 describe('demo event catalog data', () => {
+  const clock = { now: () => new Date('2026-12-13T00:00:00Z') };
+
   it('covers popular event categories with future, explicitly sample-only inventory', () => {
     const categories = new Set(DEMO_EVENTS.map((event) => event.category));
     const codes = DEMO_EVENTS.map((event) => event.eventCode);
@@ -22,8 +28,12 @@ describe('demo event catalog data', () => {
       ]),
     );
     expect(new Set(codes).size).toBe(codes.length);
-    expect(DEMO_EVENTS.every((event) => Date.parse(event.startsAt) > Date.parse('2026-12-13T00:00:00Z'))).toBe(true);
-    expect(DEMO_EVENTS.every((event) => /demo listing.*sample inventory/i.test(event.description))).toBe(true);
+    expect(
+      DEMO_EVENTS.every((event) => Date.parse(event.startsAt) > Date.parse('2026-12-13T00:00:00Z')),
+    ).toBe(true);
+    expect(
+      DEMO_EVENTS.every((event) => /demo listing.*sample inventory/i.test(event.description)),
+    ).toBe(true);
   });
 
   it('skips existing event codes and does not fail when seeding twice', async () => {
@@ -38,8 +48,8 @@ describe('demo event catalog data', () => {
       return { id: event.eventCode };
     });
 
-    const first = await seedDemoEvents({ createEvent });
-    const second = await seedDemoEvents({ createEvent });
+    const first = await seedDemoEvents({ createEvent, clock });
+    const second = await seedDemoEvents({ createEvent, clock });
 
     expect(first.created).toHaveLength(DEMO_EVENTS.length);
     expect(first.skipped).toHaveLength(0);
@@ -51,7 +61,7 @@ describe('demo event catalog data', () => {
   it('rethrows non-duplicate creation failures', async () => {
     const createEvent = jest.fn().mockRejectedValue(new Error('Inventory unavailable'));
 
-    await expect(seedDemoEvents({ createEvent, events: [DEMO_EVENTS[0]] })).rejects.toThrow(
+    await expect(seedDemoEvents({ createEvent, clock, events: [DEMO_EVENTS[0]] })).rejects.toThrow(
       'Inventory unavailable',
     );
   });
@@ -63,7 +73,7 @@ describe('demo event catalog data', () => {
         confirmation: 'LOAD_DEMO_DATA',
         databaseUrl: 'postgres://user:pass@postgres:5432/catalog',
       }),
-    ).toThrow(/development environment/i);
+    ).toThrow(/production environment/i);
     expect(() =>
       assertSafeDemoSeed({
         nodeEnv: 'development',

@@ -8,6 +8,7 @@
     "worker": "node src/worker.js",
     "migrate": "node scripts/migrate.js production",
     "migrate:test": "node scripts/migrate.js test",
+    "seed:demo": "node scripts/seed-demo-events.js",
     "test": "jest --runInBand",
     "test:unit": "jest --runInBand --config jest.unit.config.js"
   },

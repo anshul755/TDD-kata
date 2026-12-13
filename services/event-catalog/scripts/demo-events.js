@@ -128,10 +128,15 @@ const DEMO_EVENTS = Object.freeze([
   ...publishedShows,
 ]);
 
-async function seedDemoEvents({ createEvent, events = DEMO_EVENTS, clock = systemClock }) {
+async function seedDemoEvents({
+  createEvent,
+  events = DEMO_EVENTS,
+  clock = systemClock,
+  existingCodes = new Set(),
+}) {
   const result = { created: [], skipped: [] };
   for (const event of events) {
-    if (Date.parse(event.startsAt) <= clock.now().getTime()) {
+    if (existingCodes.has(event.eventCode) || Date.parse(event.startsAt) <= clock.now().getTime()) {
       result.skipped.push(event.eventCode);
       continue;
     }
@@ -146,22 +151,30 @@ async function seedDemoEvents({ createEvent, events = DEMO_EVENTS, clock = syste
   return result;
 }
 
-function assertSafeDemoSeed({ nodeEnv, confirmation, databaseUrl }) {
-  if (nodeEnv === 'production') {
-    throw new Error('Demo event seeding is blocked in the production environment.');
+function assertLocalTarget(value, protocols, label) {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (
+    !url ||
+    !protocols.includes(url.protocol) ||
+    url.search ||
+    !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  ) {
+    throw new Error(`A local ${label} URL without query parameters is required for demo data.`);
+  }
+}
+
+function assertSafeDemoSeed({ nodeEnv, confirmation, databaseUrl, inventoryServiceUrl, redisUrl }) {
+  if (nodeEnv !== 'development') {
+    throw new Error(
+      'Demo seeding requires a development environment and is blocked in the production environment.',
+    );
   }
   if (confirmation !== 'LOAD_DEMO_DATA') {
     throw new Error('Explicit confirmation is required: set DEMO_SEED_CONFIRM=LOAD_DEMO_DATA.');
   }
-  let hostname;
-  try {
-    hostname = new URL(databaseUrl).hostname;
-  } catch {
-    throw new Error('A valid local database URL is required for demo event seeding.');
-  }
-  if (!['localhost', '127.0.0.1', '::1', 'postgres'].includes(hostname)) {
-    throw new Error('Demo event seeding only supports a local database.');
-  }
+  assertLocalTarget(databaseUrl, ['postgres:', 'postgresql:'], 'database');
+  if (inventoryServiceUrl) assertLocalTarget(inventoryServiceUrl, ['http:', 'https:'], 'Inventory');
+  if (redisUrl) assertLocalTarget(redisUrl, ['redis:', 'rediss:'], 'Redis');
 }
 
 module.exports = { DEMO_EVENTS, SAMPLE_INVENTORY_NOTICE, assertSafeDemoSeed, seedDemoEvents };
