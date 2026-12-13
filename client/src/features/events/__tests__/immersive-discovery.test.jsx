@@ -76,6 +76,27 @@ describe('immersive event discovery', () => {
     expect(screen.getByRole('button', { name: /comedy/i })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('offers quick filters for additional popular live event categories', async () => {
+    const user = userEvent.setup();
+    renderDiscovery();
+
+    await screen.findByRole('heading', { name: /a night of stand-up/i });
+    await user.click(screen.getByRole('button', { name: /festivals/i }));
+
+    await waitFor(() =>
+      expect(searchEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ category: 'Festivals' }),
+      ),
+    );
+    expect(screen.getByRole('button', { name: /festivals/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /food & drink/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /workshops/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /exhibitions/i })).toBeInTheDocument();
+  });
+
   it('keeps advanced filters tucked away until requested', async () => {
     const user = userEvent.setup();
     renderDiscovery();
