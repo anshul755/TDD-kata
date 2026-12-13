@@ -5,6 +5,7 @@ import { listEvents, searchEvents } from '../../api/events.js';
 import { formatMinorToInr, rupeesToPaise } from '../../utils/money.js';
 import { EventCard } from './EventCard.jsx';
 import { BookingDialog } from '../bookings/BookingDialog.jsx';
+import { EventArtwork } from '../../components/EventArtwork.jsx';
 
 const DEBOUNCE_MS = 300;
 const PAGE_SIZE = 20;
@@ -114,7 +115,7 @@ export function EventsPage() {
   const paramsString = searchParams.toString();
   const [filters, setFilters] = useState(() => readFilters(searchParams));
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [selection, setSelection] = useState(null);
   const debounceTimer = useRef();
   const validationMessage = validateFilters(filters);
   const { result: requestParams, hasSearch } = useMemo(
@@ -182,7 +183,9 @@ export function EventsPage() {
   const events = query.data?.items || [];
   const featuredEvent = events[0];
   const pageCount = Math.max(1, Math.ceil((query.data?.total || 0) / pageSize));
-  const closeBookingDialog = useCallback(() => setSelectedEvent(null), []);
+  const closeBookingDialog = useCallback(() => setSelection(null), []);
+  const openBooking = (event) => setSelection({ event, preview: false });
+  const openPreview = (event) => setSelection({ event, preview: true });
   const activeFilterCount = ['name', 'venue', 'dateFrom', 'dateTo', 'minPrice', 'maxPrice'].filter(
     (key) => filters[key],
   ).length;
@@ -379,24 +382,17 @@ export function EventsPage() {
             </p>
           )}
           <section aria-label="Featured upcoming event" className="spotlight">
-            <div
-              className={`spotlight-art category-art-${featuredEvent.category.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
-              aria-hidden="true"
+            <button
+              aria-label={`View details for ${featuredEvent.name}`}
+              className="spotlight-art event-art-button"
+              onClick={() => openPreview(featuredEvent)}
+              type="button"
             >
-              {featuredEvent.category.toLowerCase() === 'music' && (
-                <img className="spotlight-photo" src="/concert-night.jpg" alt="" />
-              )}
-              <span className="spotlight-orbit orbit-one" />
-              <span className="spotlight-orbit orbit-two" />
-              <span className="spotlight-glyph">
-                {featuredEvent.category.toLowerCase().includes('com')
-                  ? '☺'
-                  : featuredEvent.category.toLowerCase().includes('cin')
-                    ? '▣'
-                    : '♫'}
+              <EventArtwork event={featuredEvent} eager />
+              <span className="event-art-cta" aria-hidden="true">
+                View details ↗
               </span>
-              <span className="spotlight-art-label">OUT THERE, WAITING</span>
-            </div>
+            </button>
             <div className="spotlight-content">
               <p className="eyebrow">UPCOMING NEAR YOU · {featuredEvent.category}</p>
               <h2>{featuredEvent.name}</h2>
@@ -435,7 +431,7 @@ export function EventsPage() {
                     featuredEvent.availableSeats === 0 ||
                     Date.parse(featuredEvent.startsAt) <= Date.now()
                   }
-                  onClick={() => setSelectedEvent(featuredEvent)}
+                  onClick={() => openBooking(featuredEvent)}
                   type="button"
                 >
                   {featuredEvent.availableSeats === 0 ? 'Sold out' : 'Book'}{' '}
@@ -464,7 +460,12 @@ export function EventsPage() {
           </div>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {events.slice(1).map((event) => (
-              <EventCard event={event} key={event.id} onBook={setSelectedEvent} />
+              <EventCard
+                event={event}
+                key={event.id}
+                onBook={openBooking}
+                onPreview={openPreview}
+              />
             ))}
           </div>
           {events.length === 1 && (
@@ -493,7 +494,13 @@ export function EventsPage() {
               Next →
             </button>
           </nav>
-          {selectedEvent && <BookingDialog event={selectedEvent} onClose={closeBookingDialog} />}
+          {selection && (
+            <BookingDialog
+              event={selection.event}
+              preview={selection.preview}
+              onClose={closeBookingDialog}
+            />
+          )}
         </>
       )}
     </section>

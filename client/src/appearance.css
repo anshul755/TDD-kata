@@ -278,15 +278,82 @@ body {
   line-height: 1.15;
   letter-spacing: -0.03em;
 }
-.spotlight-photo {
+.event-photo {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  background: #30253d;
+}
+.event-art-button {
+  position: relative;
+  width: 100%;
+  isolation: isolate;
+}
+.event-art-button:focus-visible {
+  outline-offset: -4px;
+}
+.event-card-art.event-art-button {
+  height: clamp(165px, 18vw, 235px);
+}
+.event-art-button .event-photo,
+.home-category-card .event-photo {
   position: absolute;
   inset: 0;
   height: 100%;
-  width: 100%;
-  object-fit: cover;
+  z-index: -2;
+  transition: transform 0.25s ease;
 }
-.spotlight-art:has(.spotlight-photo) :is(.spotlight-glyph, .spotlight-orbit, .spotlight-art-label) {
-  display: none;
+.event-art-button::before,
+.home-category-card::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: auto;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: linear-gradient(0deg, #120d1bd9 0%, transparent 48%, #120d1b45 100%);
+  content: '';
+}
+.event-art-button::after,
+.home-category-card:has(.event-photo)::after {
+  content: none;
+}
+:is(.event-art-button, .home-category-card):is(:hover, :focus-visible) .event-photo {
+  transform: scale(1.045);
+}
+.event-art-cta {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 6px 10px;
+  border: 1px solid #ffffff45;
+  border-radius: 999px;
+  background: #17101dde;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+}
+.booking-event-photo,
+.event-list-photo {
+  height: clamp(125px, 22vw, 200px);
+  margin-block: 14px;
+  border-radius: 12px;
+}
+.event-list-photo {
+  margin-top: 0;
+}
+.home-category-card:has(.event-photo),
+[data-theme='dark'] .home-category-card:has(.event-photo),
+[data-theme='dark'] .home-category-card:has(.event-photo) .home-category-caption {
+  color: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-photo {
+    transition: none !important;
+  }
 }
 .event-card-availability {
   font-weight: 650;

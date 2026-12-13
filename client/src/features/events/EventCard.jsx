@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types';
 import { formatMinorToInr } from '../../utils/money.js';
+import { EventArtwork } from '../../components/EventArtwork.jsx';
 
 function formatLocalDateTime(value) {
   const date = new Date(value);
@@ -22,16 +23,7 @@ function formatUtcTime(value) {
   }).format(date);
 }
 
-function categoryGlyph(category) {
-  const normalized = category.toLowerCase();
-  if (normalized.includes('com')) return '☺';
-  if (normalized.includes('cin') || normalized.includes('movie')) return '▣';
-  if (normalized.includes('theatre')) return '✺';
-  if (normalized.includes('sport')) return '◉';
-  return '♫';
-}
-
-export function EventCard({ event, onBook, now = Date.now() }) {
+export function EventCard({ event, onBook, onPreview, now = Date.now() }) {
   const soldOut = event.availableSeats === 0;
   const started = Date.parse(event.startsAt) <= now;
   const disabled = soldOut || started;
@@ -40,13 +32,19 @@ export function EventCard({ event, onBook, now = Date.now() }) {
     : event.availableSeats <= 10
       ? `Only ${event.availableSeats} left`
       : `${event.availableSeats} available`;
-  const artworkClass = event.category.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   return (
     <article aria-label={`${event.name} event`} className="event-card">
-      <div className={`event-card-art category-art-${artworkClass}`} aria-hidden="true">
-        <span className="event-card-art-orbit" />
-        <span className="event-card-art-glyph">{categoryGlyph(event.category)}</span>
+      <button
+        className="event-card-art event-art-button"
+        type="button"
+        aria-label={`View details for ${event.name}`}
+        onClick={() => onPreview?.(event)}
+      >
+        <EventArtwork event={event} />
+        <span className="event-art-cta" aria-hidden="true">
+          View details ↗
+        </span>
         <span className="event-card-art-category">{event.category}</span>
         <span
           className={`event-card-availability ${soldOut ? 'is-sold-out' : event.availableSeats <= 10 ? 'is-low' : ''}`}
@@ -54,7 +52,7 @@ export function EventCard({ event, onBook, now = Date.now() }) {
           <span className="availability-dot" />
           {availability}
         </span>
-      </div>
+      </button>
       <div className="event-card-body">
         <p className="event-card-date">
           <span aria-hidden="true">◷</span>
@@ -73,7 +71,7 @@ export function EventCard({ event, onBook, now = Date.now() }) {
               {formatMinorToInr(event.unitPriceMinor)}
               <span> / ticket</span>
             </p>
-            <p className="event-card-utc">Local time · {formatUtcTime(event.startsAt)}</p>
+            <p className="event-card-utc">{formatUtcTime(event.startsAt)}</p>
           </div>
           <button
             className="event-card-book"
@@ -102,5 +100,6 @@ EventCard.propTypes = {
     availableSeats: PropTypes.number.isRequired,
   }).isRequired,
   onBook: PropTypes.func,
+  onPreview: PropTypes.func,
   now: PropTypes.number,
 };

@@ -1,6 +1,7 @@
 import PropTypes from 'prop-types';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { EventArtwork } from '../components/EventArtwork.jsx';
 
 const categories = [
   { label: 'Live music', caption: 'Concerts & gigs', icon: '♫', value: 'Music', tone: 'music' },
@@ -66,6 +67,7 @@ export function Home() {
               key={category.value}
               to={`/events?category=${encodeURIComponent(category.value)}`}
             >
+              <EventArtwork event={{ category: category.value }} />
               <span aria-hidden="true" className="home-category-icon">
                 {category.icon}
               </span>
