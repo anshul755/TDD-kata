@@ -50,6 +50,20 @@ Install Node.js 20 or newer, npm, Docker Engine with Compose, and (optionally) P
 
 To run processes outside Compose, start Postgres, Redis and Kafka first, then run each service from its directory (`npm start`; workers use `npm run worker` where the script exists), run the gateway with `npm start --prefix server`, and run the client with `npm run dev --prefix client`. Set the corresponding service URLs and ports in the environment.
 
+## Browser sessions
+
+Sign in once at [localhost](http://localhost:5173/events). Reloading a protected page restores the session until its original expiry (30 minutes by default). **Log out** or **Sign out** on mobile revokes that browser session. Other open tabs on the same origin receive a sign-out notification in browsers with BroadcastChannel support. Use the same hostname throughout a session.
+
+For existing installations, apply Identity migration `003_browser_sessions.sql` as the Identity database owner. The Compose migration job includes this migration on a fresh build. For an upgrade of a running local stack, run the following commands from the repository root.
+
+```sh
+docker compose build identity server client
+docker compose run --rm --no-deps identity npm run migrate
+docker compose up -d --no-deps --wait identity server client
+```
+
+The app keeps access tokens in memory. Identity stores a digest of the browser session ID. See [session security and hosting](docs/architecture/security.md) for the cookie settings and deployment requirements.
+
 ## Optional local demo events
 
 The sample catalog contains 20 Indian events in 12 categories from December 2026 through March 2027. Prices and seats are simulated. A booking in the demo does not grant admission. Eight listings use [published schedules](docs/handoffs/phase-2-backend-demo-schedule.md#schedule-sources).
@@ -91,7 +105,7 @@ The authoritative contract is [docs/api/openapi.yaml](docs/api/openapi.yaml). Al
 | Method | Route | Purpose |
 | --- | --- | --- |
 | POST | `/api/auth/register` | Register a customer |
-| POST | `/api/auth/login` | Obtain access token |
+| POST | `/api/auth/login` | Obtain an access token or start, restore or end a browser session |
 | POST | `/api/auth/change-password` | Change password |
 | GET | `/api/events` | Browse upcoming events |
 | GET | `/api/events/search` | Filter and sort upcoming events |
@@ -119,7 +133,7 @@ The authoritative contract is [docs/api/openapi.yaml](docs/api/openapi.yaml). Al
 
 - Local Compose uses one Postgres server for isolated service databases and is a development topology, not a production deployment design.
 - Kafka is at-least-once; operational replay and poison-message recovery require care to avoid repeated side effects.
-- JWTs are stateless; password changes and user removal do not revoke already issued tokens until expiration.
+- Logout revokes browser recovery immediately. Password changes, role changes and user removal invalidate existing browser sessions for the account. Previously issued bearer JWTs remain usable until their original expiration.
 - Multi-service workflows can have temporary intermediate states while retries or compensation run.
 - Full E2E and performance results depend on Docker, service databases and Kafka being available. The latest run status is in the test report; performance is marked NOT RUN where no measurement was captured.
 
