@@ -97,6 +97,25 @@ describe('immersive event discovery', () => {
     expect(screen.getByRole('button', { name: /exhibitions/i })).toBeInTheDocument();
   });
 
+  it('clearly labels sample event data and availability as demo-only', async () => {
+    listEvents.mockResolvedValueOnce({
+      items: [
+        {
+          ...events[0],
+          description: 'DEMO LISTING: sample inventory only. Not an official ticket offer.',
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    renderDiscovery();
+
+    expect(await screen.findByRole('note')).toHaveTextContent(
+      /demo catalog.*sample ticket availability.*not official tickets/i,
+    );
+  });
+
   it('keeps advanced filters tucked away until requested', async () => {
     const user = userEvent.setup();
     renderDiscovery();
