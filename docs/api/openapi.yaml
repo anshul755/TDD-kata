@@ -108,20 +108,45 @@ paths:
     post:
       operationId: login
       tags: [Identity]
-      summary: Log in
+      summary: Log in, restore a browser session or log out
+      description: |
+        Omit X-Browser-Session for bearer-only login. Browser requests use JSON, an allowed
+        Origin and X-Browser-Session. Send credentials for start and an empty object for
+        restore or logout. The gateway sets a host-only Secure, HttpOnly, SameSite=Strict
+        cookie on start. Restore keeps the original deadline. Logout revokes the session.
+      parameters:
+        - in: header
+          name: X-Browser-Session
+          schema:
+            type: string
+            enum: [start, restore, logout]
+        - in: cookie
+          name: __Host-etb
+          schema:
+            type: string
+          description: Opaque browser session identifier for restore and logout.
       security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/LoginRequest'
+              oneOf:
+                - $ref: '#/components/schemas/LoginRequest'
+                - type: object
+                  additionalProperties: false
+                  description: Empty object for browser restore and logout only.
             example:
               email: asha@example.com
               password: StrongPass123!
       responses:
         '200':
           description: Access token issued.
+          headers:
+            Set-Cookie:
+              description: Browser start only. The session expires with the token.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -139,7 +164,7 @@ paths:
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
-          description: Credentials are invalid.
+          description: Credentials are invalid or the session has expired or been revoked.
           content:
             application/json:
               schema:
@@ -148,6 +173,10 @@ paths:
                 code: INVALID_CREDENTIALS
                 message: Email or password is incorrect.
                 requestId: req-123
+        '204':
+          description: Logged out or no session cookie to restore.
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':

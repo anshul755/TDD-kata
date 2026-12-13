@@ -3,7 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { AuthProvider } from '../AuthContext.jsx';
-import { loginRequest, registerRequest, changePasswordRequest } from '../auth-api.js';
+import {
+  loginRequest,
+  registerRequest,
+  changePasswordRequest,
+  restoreSession,
+  logoutRequest,
+} from '../auth-api.js';
 import { AppRoutes } from '../../../routes/AppRoutes.jsx';
 import { request } from '../../../api/http.js';
 import { listEvents, searchEvents } from '../../../api/events.js';
@@ -25,6 +31,8 @@ vi.mock('../auth-api.js', () => ({
   loginRequest: vi.fn(),
   registerRequest: vi.fn(),
   changePasswordRequest: vi.fn(),
+  restoreSession: vi.fn(),
+  logoutRequest: vi.fn(),
 }));
 
 const customer = {
@@ -67,12 +75,14 @@ function renderApp(initialEntry = '/login', { withRequestProbe = false } = {}) {
 }
 
 async function submitLogin(user, { email = customer.email, password = 'Pass1234' } = {}) {
-  await user.type(screen.getByLabelText(/email/i), email);
+  await user.type(await screen.findByLabelText(/email/i), email);
   await user.type(screen.getByLabelText(/password/i), password);
   await user.click(screen.getByRole('button', { name: /log in/i }));
 }
 
 beforeEach(() => {
+  restoreSession.mockReset().mockResolvedValue(undefined);
+  logoutRequest.mockReset().mockResolvedValue(undefined);
   loginRequest.mockReset();
   registerRequest.mockReset();
   changePasswordRequest.mockReset();
@@ -87,6 +97,37 @@ afterEach(() => {
 });
 
 describe('authentication flows', () => {
+  it('waits for session restoration on reload and keeps the protected page', async () => {
+    let finish;
+    restoreSession.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderApp('/bookings');
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/bookings');
+    expect(listMyBookings).not.toHaveBeenCalled();
+    finish({ user: customer, accessToken: 'memory-token' });
+    expect(await screen.findByRole('heading', { name: /your bookings/i })).toBeInTheDocument();
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/bookings');
+  });
+
+  it('keeps a failed restore private and lets the user retry a temporary outage', async () => {
+    restoreSession
+      .mockRejectedValueOnce({ status: 503 })
+      .mockResolvedValueOnce({ user: customer, accessToken: 'memory-token' });
+    renderApp('/bookings');
+    await userEvent.click(await screen.findByRole('button', { name: /retry/i }));
+    expect(await screen.findByRole('heading', { name: /your bookings/i })).toBeInTheDocument();
+  });
+
+  it('does not show protected data when the cookie has expired', async () => {
+    restoreSession.mockRejectedValueOnce({ status: 401 });
+    renderApp('/bookings');
+    expect(await screen.findByText(/session expired/i)).toBeInTheDocument();
+    expect(listMyBookings).not.toHaveBeenCalled();
+  });
+
   it('logs in and navigates to the requested protected page', async () => {
     const user = userEvent.setup();
     loginRequest.mockResolvedValue({ accessToken: 'memory-token', user: customer });
@@ -174,6 +215,7 @@ describe('authentication flows', () => {
     await user.click(await screen.findByRole('button', { name: /log out/i }));
 
     expect(await screen.findByRole('heading', { name: /log in/i })).toBeInTheDocument();
+    expect(logoutRequest).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('link', { name: /my bookings/i })).not.toBeInTheDocument();
   });
 
