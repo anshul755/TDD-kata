@@ -6,6 +6,7 @@ import { formatMinorToInr } from '../../utils/money.js';
 import { AddSeatsForm } from './AddSeatsForm.jsx';
 import { EventForm } from './EventForm.jsx';
 import { EventArtwork } from '../../components/EventArtwork.jsx';
+import { eventCodeLabel, eventNameLabel } from '../../utils/event-copy.js';
 
 export function AdminEventsPage() {
   const queryClient = useQueryClient();
@@ -110,9 +111,11 @@ export function AdminEventsPage() {
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-fuchsia-700">
-                    {event.eventCode}
+                    {eventCodeLabel(event.eventCode)}
                   </p>
-                  <h2 className="mt-1 text-xl font-black text-slate-950">{event.name}</h2>
+                  <h2 className="mt-1 text-xl font-black text-slate-950">
+                    {eventNameLabel(event.name)}
+                  </h2>
                   <p className="mt-1 text-sm text-slate-600">
                     {event.venue} · {event.category}
                   </p>
@@ -133,7 +136,7 @@ export function AdminEventsPage() {
                     Edit
                   </button>
                   <button
-                    aria-label={`Delete ${event.name}`}
+                    aria-label={`Delete ${eventNameLabel(event.name)}`}
                     className="rounded-full border border-rose-300 px-4 py-2 text-sm font-bold text-rose-700 focus-visible:outline-2 focus-visible:outline-rose-700"
                     onClick={() => setConfirmationEvent(event)}
                     type="button"
@@ -141,7 +144,7 @@ export function AdminEventsPage() {
                     Delete
                   </button>
                   <button
-                    aria-label={`Add seats to ${event.name}`}
+                    aria-label={`Add seats to ${eventNameLabel(event.name)}`}
                     className="rounded-full bg-slate-950 px-4 py-2 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-fuchsia-700"
                     onClick={() => {
                       setFormMode('seats');
@@ -156,7 +159,7 @@ export function AdminEventsPage() {
               {formMode === 'seats' && activeEvent?.id === event.id && (
                 <AddSeatsForm
                   apiError={addSeatsMutation.error}
-                  eventName={event.name}
+                  eventName={eventNameLabel(event.name)}
                   isPending={addSeatsMutation.isPending}
                   onCancel={() => {
                     setFormMode(null);
@@ -182,7 +185,8 @@ export function AdminEventsPage() {
               Delete event?
             </h2>
             <p className="mt-2 text-slate-600">
-              Delete {confirmationEvent.name}? This event will no longer appear in discovery.
+              Delete {eventNameLabel(confirmationEvent.name)}? This event will no longer appear in
+              discovery.
             </p>
             {deleteMutation.isError && (
               <p className="mt-3 text-sm text-rose-700" role="alert">

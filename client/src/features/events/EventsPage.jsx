@@ -7,6 +7,13 @@ import { EventCard } from './EventCard.jsx';
 import { BookingDialog } from '../bookings/BookingDialog.jsx';
 import { EventArtwork } from '../../components/EventArtwork.jsx';
 import { CategoryRail } from './CategoryRail.jsx';
+import {
+  admissionNotice,
+  eventCodeLabel,
+  eventDescriptionLabel,
+  eventNameLabel,
+  hasSimulatedInventory,
+} from '../../utils/event-copy.js';
 
 const DEBOUNCE_MS = 300;
 const PAGE_SIZE = 20;
@@ -345,15 +352,14 @@ export function EventsPage() {
       )}
       {query.isSuccess && featuredEvent && !validationMessage && (
         <>
-          {events.some((event) => event.description?.startsWith('DEMO LISTING:')) && (
-            <p className="demo-catalog-notice" role="note">
-              Demo catalog with sample ticket availability and prices. Demo bookings are not
-              official tickets and do not grant entry.
+          {events.some(hasSimulatedInventory) && (
+            <p className="admission-notice" role="note">
+              {admissionNotice}
             </p>
           )}
           <section aria-label="Featured upcoming event" className="spotlight">
             <button
-              aria-label={`View details for ${featuredEvent.name}`}
+              aria-label={`View details for ${eventNameLabel(featuredEvent.name)}`}
               className="spotlight-art event-art-button"
               onClick={() => openPreview(featuredEvent)}
               type="button"
@@ -365,9 +371,10 @@ export function EventsPage() {
             </button>
             <div className="spotlight-content">
               <p className="eyebrow">UPCOMING NEAR YOU · {featuredEvent.category}</p>
-              <h2>{featuredEvent.name}</h2>
+              <h2>{eventNameLabel(featuredEvent.name)}</h2>
               <p className="spotlight-description">
-                {featuredEvent.description || `Make a night of it at ${featuredEvent.venue}.`}
+                {eventDescriptionLabel(featuredEvent.description) ||
+                  `Make a night of it at ${featuredEvent.venue}.`}
               </p>
               <div className="spotlight-meta">
                 <span aria-hidden="true">⌖</span>
@@ -389,7 +396,7 @@ export function EventsPage() {
                     timeZoneName: 'short',
                   }).format(new Date(featuredEvent.startsAt))}
                 </span>
-                <span className="spotlight-code">{featuredEvent.eventCode}</span>
+                <span className="spotlight-code">{eventCodeLabel(featuredEvent.eventCode)}</span>
               </div>
               <div className="spotlight-footer">
                 <p>

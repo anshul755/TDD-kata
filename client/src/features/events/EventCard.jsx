@@ -1,6 +1,7 @@
 import PropTypes from 'prop-types';
 import { formatMinorToInr } from '../../utils/money.js';
 import { EventArtwork } from '../../components/EventArtwork.jsx';
+import { eventCodeLabel, eventDescriptionLabel, eventNameLabel } from '../../utils/event-copy.js';
 
 function formatLocalDateTime(value) {
   const date = new Date(value);
@@ -24,6 +25,8 @@ function formatUtcTime(value) {
 }
 
 export function EventCard({ event, onBook, onPreview, now = Date.now() }) {
+  const name = eventNameLabel(event.name);
+  const description = eventDescriptionLabel(event.description);
   const soldOut = event.availableSeats === 0;
   const started = Date.parse(event.startsAt) <= now;
   const disabled = soldOut || started;
@@ -34,11 +37,11 @@ export function EventCard({ event, onBook, onPreview, now = Date.now() }) {
       : `${event.availableSeats} available`;
 
   return (
-    <article aria-label={`${event.name} event`} className="event-card">
+    <article aria-label={`${name} event`} className="event-card">
       <button
         className="event-card-art event-art-button"
         type="button"
-        aria-label={`View details for ${event.name}`}
+        aria-label={`View details for ${name}`}
         onClick={() => onPreview?.(event)}
       >
         <EventArtwork event={event} />
@@ -58,13 +61,13 @@ export function EventCard({ event, onBook, onPreview, now = Date.now() }) {
           <span aria-hidden="true">◷</span>
           {formatLocalDateTime(event.startsAt)}
         </p>
-        <h3 className="event-card-title">{event.name}</h3>
+        <h3 className="event-card-title">{name}</h3>
         <p className="event-card-venue">
           <span aria-hidden="true">⌖</span>
           {event.venue}
         </p>
-        {event.description && <p className="event-card-description">{event.description}</p>}
-        <p className="event-card-code">{event.eventCode}</p>
+        {description && <p className="event-card-description">{description}</p>}
+        <p className="event-card-code">{eventCodeLabel(event.eventCode)}</p>
         <div className="event-card-footer">
           <div>
             <p className="event-card-price">

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { cancelBooking, listMyBookings } from '../../api/bookings.js';
 import { formatMinorToInr } from '../../utils/money.js';
 import { EventArtwork } from '../../components/EventArtwork.jsx';
+import { eventCodeLabel, eventNameLabel } from '../../utils/event-copy.js';
 
 function formatDate(value) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
@@ -23,19 +24,20 @@ function cancellationMessage(error) {
 }
 
 function BookingCard({ booking, onCancel }) {
+  const name = eventNameLabel(booking.eventName);
   const canCancel = booking.status === 'confirmed' && Date.parse(booking.startsAt) > Date.now();
 
   return (
     <article
-      aria-label={`${booking.eventName} booking`}
+      aria-label={`${name} booking`}
       className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
     >
       <EventArtwork event={booking} className="event-list-photo" />
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black text-slate-950">{booking.eventName}</h2>
+          <h2 className="text-xl font-black text-slate-950">{name}</h2>
           <p className="mt-1 text-xs font-bold uppercase tracking-wider text-slate-500">
-            {booking.eventCode}
+            {eventCodeLabel(booking.eventCode)}
           </p>
         </div>
         <span
@@ -70,7 +72,7 @@ function BookingCard({ booking, onCancel }) {
       </dl>
       {canCancel && (
         <button
-          aria-label={`Cancel booking for ${booking.eventName}`}
+          aria-label={`Cancel booking for ${name}`}
           className="mt-5 min-h-11 rounded-full border border-rose-300 px-5 py-2.5 text-sm font-bold text-rose-800 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700"
           onClick={() => onCancel(booking)}
           type="button"
@@ -118,7 +120,7 @@ export function MyBookingsPage() {
       );
       setBookingToCancel(null);
       setActionError('');
-      setActionMessage(`${updatedBooking.eventName} booking cancelled.`);
+      setActionMessage(`${eventNameLabel(updatedBooking.eventName)} booking cancelled.`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['my-bookings'] }),
         queryClient.invalidateQueries({ queryKey: ['events'] }),
@@ -204,8 +206,8 @@ export function MyBookingsPage() {
             </h2>
             <p className="mt-3 text-slate-700">
               Cancel {bookingToCancel.tickets}{' '}
-              {bookingToCancel.tickets === 1 ? 'ticket' : 'tickets'} for {bookingToCancel.eventName}
-              ?
+              {bookingToCancel.tickets === 1 ? 'ticket' : 'tickets'} for{' '}
+              {eventNameLabel(bookingToCancel.eventName)}?
             </p>
             {actionError && (
               <p

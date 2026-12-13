@@ -462,7 +462,7 @@ body {
   :is(.text-emerald-700, .text-emerald-800, .text-emerald-900, .text-emerald-950) {
   color: #a0ecd2;
 }
-[data-theme='dark'] .demo-catalog-notice {
+[data-theme='dark'] .admission-notice {
   color: #ffe2a5;
   background: #3f301c;
   border-color: #776041;

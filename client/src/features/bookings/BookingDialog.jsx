@@ -4,6 +4,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createBooking } from '../../api/bookings.js';
 import { formatMinorToInr } from '../../utils/money.js';
 import { EventArtwork } from '../../components/EventArtwork.jsx';
+import {
+  admissionNotice,
+  eventDescriptionLabel,
+  eventNameLabel,
+  hasSimulatedInventory,
+} from '../../utils/event-copy.js';
 
 function bookingErrorMessage(error) {
   if (error?.code === 'INSUFFICIENT_SEATS')
@@ -92,6 +98,8 @@ export function BookingDialog({ event, onClose, preview = false }) {
   }
 
   const booking = feedback?.booking;
+  const name = eventNameLabel(event.name);
+  const description = eventDescriptionLabel(event.description);
   const started = Date.parse(event.startsAt) <= Date.now();
   const canBook = maxTickets > 0 && !started;
   const detailsOnly = !choosingTickets || (!canBook && !booking && !mutation.isPending);
@@ -116,7 +124,7 @@ export function BookingDialog({ event, onClose, preview = false }) {
               Reserve your place
             </p>
             <h2 className="mt-2 text-2xl font-black text-slate-950" id="booking-dialog-title">
-              {detailsOnly ? event.name : `Book ${event.name}`}
+              {detailsOnly ? name : `Book ${name}`}
             </h2>
           </div>
           <button
@@ -130,6 +138,11 @@ export function BookingDialog({ event, onClose, preview = false }) {
         </div>
 
         <EventArtwork event={event} className="booking-event-photo" eager />
+        {hasSimulatedInventory(event) && (
+          <p className="admission-notice" role="note">
+            {admissionNotice}
+          </p>
+        )}
         {detailsOnly ? (
           <div className="mt-4 space-y-3 text-sm">
             {event.venue && <p className="font-bold">{event.venue}</p>}
@@ -141,7 +154,7 @@ export function BookingDialog({ event, onClose, preview = false }) {
                 })}
               </p>
             )}
-            {event.description && <p className="text-slate-600">{event.description}</p>}
+            {description && <p className="text-slate-600">{description}</p>}
             <p>
               {started
                 ? 'This event has started'
@@ -244,7 +257,7 @@ export function BookingDialog({ event, onClose, preview = false }) {
           >
             <h3 className="text-lg font-black">Booking confirmed</h3>
             <p className="mt-2">
-              {booking.tickets} tickets for {booking.eventName || event.name}
+              {booking.tickets} tickets for {eventNameLabel(booking.eventName || event.name)}
             </p>
             <p className="font-bold">{formatMinorToInr(booking.totalPriceMinor)}</p>
             <p className="mt-1 text-sm">Booking ID: {booking.id}</p>
