@@ -6,24 +6,10 @@ import { formatMinorToInr, rupeesToPaise } from '../../utils/money.js';
 import { EventCard } from './EventCard.jsx';
 import { BookingDialog } from '../bookings/BookingDialog.jsx';
 import { EventArtwork } from '../../components/EventArtwork.jsx';
+import { CategoryRail } from './CategoryRail.jsx';
 
 const DEBOUNCE_MS = 300;
 const PAGE_SIZE = 20;
-const categories = [
-  { label: 'All plans', value: '', icon: '✦' },
-  { label: 'Concerts', value: 'Music', icon: '♫' },
-  { label: 'Comedy', value: 'Comedy', icon: '☺' },
-  { label: 'Movies', value: 'Cinema', icon: '▣' },
-  { label: 'Theatre', value: 'Theatre', icon: '✺' },
-  { label: 'Nightlife', value: 'Nightlife', icon: '✧' },
-  { label: 'Sports', value: 'Sports', icon: '◉' },
-  { label: 'Festivals', value: 'Festivals', icon: '✺' },
-  { label: 'Food & drink', value: 'Food & Drink', icon: '☕' },
-  { label: 'Workshops', value: 'Workshops', icon: '✦' },
-  { label: 'Exhibitions', value: 'Exhibitions', icon: '▧' },
-  { label: 'Social', value: 'Social', icon: '♡' },
-  { label: 'Experiences', value: 'Experiences', icon: '⌖' },
-];
 
 function readFilters(params) {
   return {
@@ -250,23 +236,7 @@ export function EventsPage() {
         </label>
       </div>
 
-      <nav aria-label="Event categories" className="category-rail">
-        {categories.map((category) => {
-          const selected = (filters.category || '') === category.value;
-          return (
-            <button
-              aria-pressed={selected}
-              className={`category-chip ${selected ? 'is-selected' : ''}`}
-              key={category.label}
-              onClick={() => changeCategory(category.value)}
-              type="button"
-            >
-              <span aria-hidden="true">{category.icon}</span>
-              {category.label}
-            </button>
-          );
-        })}
-      </nav>
+      <CategoryRail selected={filters.category} onSelect={changeCategory} />
 
       {filtersOpen && (
         <div className="filter-panel" id="event-filters">
