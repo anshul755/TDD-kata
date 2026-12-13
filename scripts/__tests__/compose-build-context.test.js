@@ -9,9 +9,7 @@ const serviceContexts = {
   identity: 'services/identity',
   'event-catalog': 'services/event-catalog',
   inventory: 'services/inventory',
-  booking: 'services/booking',
   'catalog-worker': 'services/event-catalog',
-  worker: 'services/booking',
 };
 
 function serviceBlock(name) {
@@ -42,6 +40,26 @@ describe('service image build contexts', () => {
       }
     });
   }
+});
+
+describe('Booking worker shared contract image', () => {
+  for (const service of ['booking', 'worker']) {
+    it(`${service} image preserves the monorepo path for shared event contracts`, () => {
+      const block = serviceBlock(service);
+      assert.match(block, /^\s+context:\s*\.\s*$/m);
+      assert.match(block, /^\s+dockerfile:\s*services\/booking\/Dockerfile\s*$/m);
+    });
+  }
+
+  it('copies the shared event contracts at the path expected by the Booking service', () => {
+    const dockerfile = fs.readFileSync(path.join(root, 'services/booking/Dockerfile'), 'utf8');
+    assert.match(dockerfile, /WORKDIR \/app\/services\/booking/);
+    assert.match(dockerfile, /COPY --chown=node:node packages\/event-contracts \/app\/packages\/event-contracts/);
+    assert.equal(
+      path.resolve('/app/services/booking/src/modules/messaging', '../../../../../packages/event-contracts/topics'),
+      path.resolve('/app/packages/event-contracts/topics'),
+    );
+  });
 });
 
 const workflow = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').replace(/\r\n/g, '\n');
