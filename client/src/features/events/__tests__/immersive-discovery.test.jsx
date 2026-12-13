@@ -13,14 +13,32 @@ vi.mock('../../../api/events.js', () => ({
 
 const events = [
   {
-    id: 'comedy-1', eventCode: 'LAUGH1', name: 'A night of stand-up', description: 'Live comedy',
-    venue: 'The Playhouse', category: 'Comedy', startsAt: '2027-01-18T19:30:00.000Z',
-    unitPriceMinor: 79900, currency: 'INR', capacity: 90, availableSeats: 12, status: 'active',
+    id: 'comedy-1',
+    eventCode: 'LAUGH1',
+    name: 'A night of stand-up',
+    description: 'Live comedy',
+    venue: 'The Playhouse',
+    category: 'Comedy',
+    startsAt: '2027-01-18T19:30:00.000Z',
+    unitPriceMinor: 79900,
+    currency: 'INR',
+    capacity: 90,
+    availableSeats: 12,
+    status: 'active',
   },
   {
-    id: 'music-1', eventCode: 'LIVE01', name: 'Indie by the sea', description: 'Live music',
-    venue: 'Harbour Arena', category: 'Music', startsAt: '2027-01-20T18:00:00.000Z',
-    unitPriceMinor: 149900, currency: 'INR', capacity: 300, availableSeats: 42, status: 'active',
+    id: 'music-1',
+    eventCode: 'LIVE01',
+    name: 'Indie by the sea',
+    description: 'Live music',
+    venue: 'Harbour Arena',
+    category: 'Music',
+    startsAt: '2027-01-20T18:00:00.000Z',
+    unitPriceMinor: 149900,
+    currency: 'INR',
+    capacity: 300,
+    availableSeats: 42,
+    status: 'active',
   },
 ];
 
@@ -50,9 +68,11 @@ describe('immersive event discovery', () => {
     await screen.findByRole('heading', { name: /a night of stand-up/i });
     await user.click(screen.getByRole('button', { name: /comedy/i }));
 
-    await waitFor(() => expect(searchEvents).toHaveBeenLastCalledWith(
-      expect.objectContaining({ category: 'Comedy' }),
-    ));
+    await waitFor(() =>
+      expect(searchEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ category: 'Comedy' }),
+      ),
+    );
     expect(screen.getByRole('button', { name: /comedy/i })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -64,16 +84,20 @@ describe('immersive event discovery', () => {
     expect(screen.queryByRole('textbox', { name: /venue/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /filters/i }));
     expect(screen.getByRole('textbox', { name: /venue/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /filters/i })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /filters/i })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 
   it('presents a featured event and the full upcoming event list', async () => {
     renderDiscovery();
 
-    expect(await screen.findByRole('heading', { name: /a night of stand-up/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /a night of stand-up/i }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/upcoming near you/i)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /all upcoming events/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /indie by the sea/i })).toBeInTheDocument();
   });
 });
-

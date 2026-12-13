@@ -42,7 +42,11 @@ function LocationProbe() {
 
 function UnauthorizedRequestProbe() {
   const run = () => request('/api/bookings/me').catch(() => undefined);
-  return <button onClick={run} type="button">Simulate expired session</button>;
+  return (
+    <button onClick={run} type="button">
+      Simulate expired session
+    </button>
+  );
 }
 
 function renderApp(initialEntry = '/login', { withRequestProbe = false } = {}) {
@@ -140,7 +144,9 @@ describe('authentication flows', () => {
     await user.type(screen.getByLabelText(/password/i), 'Pass1234');
     await user.click(screen.getByRole('button', { name: /create account/i }));
 
-    expect(await screen.findByRole('heading', { name: /events in your city/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /find your next good time/i }),
+    ).toBeInTheDocument();
     expect(loginRequest).toHaveBeenCalledWith({ email: customer.email, password: 'Pass1234' });
   });
 
@@ -180,7 +186,9 @@ describe('authentication flows', () => {
     renderApp('/events');
     await submitLogin(user);
 
-    expect(await screen.findByRole('heading', { name: /change your password/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /change your password/i }),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText('Current route')).toHaveTextContent('/change-password');
   });
 
@@ -191,18 +199,23 @@ describe('authentication flows', () => {
     renderApp();
     await submitLogin(user);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /log out/i })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /log out/i })).toBeInTheDocument(),
+    );
     expect(storageWrite).not.toHaveBeenCalled();
   });
 
   it('clears auth and redirects with a Session expired message on an authenticated 401', async () => {
     const user = userEvent.setup();
     loginRequest.mockResolvedValue({ accessToken: 'memory-token', user: customer });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      ok: false,
-      status: 401,
-      json: async () => ({ code: 'UNAUTHENTICATED', message: 'Expired', requestId: 'req-1' }),
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        json: async () => ({ code: 'UNAUTHENTICATED', message: 'Expired', requestId: 'req-1' }),
+      }),
+    );
     renderApp('/login', { withRequestProbe: true });
     await submitLogin(user);
     await user.click(await screen.findByRole('button', { name: /simulate expired session/i }));

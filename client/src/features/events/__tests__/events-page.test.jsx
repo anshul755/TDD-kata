@@ -62,11 +62,21 @@ describe('event discovery', () => {
     const user = userEvent.setup();
     renderEvents();
     await screen.findByRole('heading', { name: 'Summer Sounds' });
-    await user.type(screen.getByRole('textbox', { name: /event name/i }), 'Summer');
+    await user.type(screen.getByRole('searchbox', { name: /search events/i }), 'Summer');
+    await user.click(screen.getByRole('button', { name: /filters/i }));
     await user.type(screen.getByRole('spinbutton', { name: /minimum price/i }), '1500');
-    await waitFor(() => expect(searchEvents).toHaveBeenCalledWith(expect.objectContaining({
-      name: 'Summer', minPriceMinor: 150000, page: 1, pageSize: 20,
-    })), { timeout: 2000 });
+    await waitFor(
+      () =>
+        expect(searchEvents).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'Summer',
+            minPriceMinor: 150000,
+            page: 1,
+            pageSize: 20,
+          }),
+        ),
+      { timeout: 2000 },
+    );
   });
 
   it('converts rupees to paise without floating point rounding', () => {
@@ -76,7 +86,12 @@ describe('event discovery', () => {
   });
 
   it('disables booking for sold-out and already-started events', () => {
-    const { rerender } = render(<EventCard event={{ ...event, availableSeats: 0 }} now={Date.parse('2027-01-01T00:00:00Z')} />);
+    const { rerender } = render(
+      <EventCard
+        event={{ ...event, availableSeats: 0 }}
+        now={Date.parse('2027-01-01T00:00:00Z')}
+      />,
+    );
     expect(screen.getByText('Sold out')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Book' })).toBeDisabled();
     rerender(<EventCard event={event} now={Date.parse('2027-06-16T00:00:00Z')} />);
@@ -87,13 +102,13 @@ describe('event discovery', () => {
   it('shows the empty state', async () => {
     listEvents.mockResolvedValueOnce({ items: [], page: 1, pageSize: 20, total: 0 });
     renderEvents();
-    expect(await screen.findByText(/no events found/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no plans match/i)).toBeInTheDocument();
   });
 
   it('shows an error and retries the failed request', async () => {
     searchEvents.mockRejectedValueOnce(new Error('Network unavailable'));
     renderEvents('/events?name=summer');
-    expect(await screen.findByText(/could not load events/i)).toBeInTheDocument();
+    expect(await screen.findByText(/couldn't load the good stuff/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /try again/i }));
     expect(await screen.findByRole('heading', { name: 'Summer Sounds' })).toBeInTheDocument();
     expect(searchEvents).toHaveBeenCalledTimes(2);
@@ -110,7 +125,9 @@ describe('event discovery', () => {
 
   it('shows an invalid range and makes no request for it', async () => {
     renderEvents('/events?minPrice=2000&maxPrice=1000');
-    expect(await screen.findByText(/minimum price must be less than or equal to maximum price/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/minimum price must be less than or equal to maximum price/i),
+    ).toBeInTheDocument();
     expect(listEvents).not.toHaveBeenCalled();
     expect(searchEvents).not.toHaveBeenCalled();
   });

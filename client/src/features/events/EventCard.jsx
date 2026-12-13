@@ -3,14 +3,32 @@ import { formatMinorToInr } from '../../utils/money.js';
 
 function formatLocalDateTime(value) {
   const date = new Date(value);
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
 }
 
 function formatUtcTime(value) {
   const date = new Date(value);
   return new Intl.DateTimeFormat(undefined, {
-    hour: '2-digit', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
   }).format(date);
+}
+
+function categoryGlyph(category) {
+  const normalized = category.toLowerCase();
+  if (normalized.includes('com')) return '☺';
+  if (normalized.includes('cin') || normalized.includes('movie')) return '▣';
+  if (normalized.includes('theatre')) return '✺';
+  if (normalized.includes('sport')) return '◉';
+  return '♫';
 }
 
 export function EventCard({ event, onBook, now = Date.now() }) {
@@ -22,41 +40,50 @@ export function EventCard({ event, onBook, now = Date.now() }) {
     : event.availableSeats <= 10
       ? `Only ${event.availableSeats} left`
       : `${event.availableSeats} available`;
+  const artworkClass = event.category.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   return (
-    <article aria-label={`${event.name} event`} className="flex h-full flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg sm:p-6">
-      <div className="flex items-start justify-between gap-3">
-        <span className="rounded-full bg-fuchsia-50 px-3 py-1 text-xs font-bold text-fuchsia-800">{event.category}</span>
-        <span className={`rounded-full px-3 py-1 text-xs font-bold ${soldOut ? 'bg-slate-100 text-slate-600' : event.availableSeats <= 10 ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}>
+    <article aria-label={`${event.name} event`} className="event-card">
+      <div className={`event-card-art category-art-${artworkClass}`} aria-hidden="true">
+        <span className="event-card-art-orbit" />
+        <span className="event-card-art-glyph">{categoryGlyph(event.category)}</span>
+        <span className="event-card-art-category">{event.category}</span>
+        <span
+          className={`event-card-availability ${soldOut ? 'is-sold-out' : event.availableSeats <= 10 ? 'is-low' : ''}`}
+        >
+          <span className="availability-dot" />
           {availability}
         </span>
       </div>
-      <h2 className="mt-5 text-xl font-black tracking-tight text-slate-950">{event.name}</h2>
-      <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">{event.eventCode}</p>
-      {event.description && <p className="mt-3 line-clamp-2 text-sm text-slate-600">{event.description}</p>}
-      <dl className="mt-5 space-y-3 text-sm">
-        <div>
-          <dt className="sr-only">Venue</dt>
-          <dd className="font-semibold text-slate-800">{event.venue}</dd>
+      <div className="event-card-body">
+        <p className="event-card-date">
+          <span aria-hidden="true">◷</span>
+          {formatLocalDateTime(event.startsAt)}
+        </p>
+        <h3 className="event-card-title">{event.name}</h3>
+        <p className="event-card-venue">
+          <span aria-hidden="true">⌖</span>
+          {event.venue}
+        </p>
+        {event.description && <p className="event-card-description">{event.description}</p>}
+        <p className="event-card-code">{event.eventCode}</p>
+        <div className="event-card-footer">
+          <div>
+            <p className="event-card-price">
+              {formatMinorToInr(event.unitPriceMinor)}
+              <span> / ticket</span>
+            </p>
+            <p className="event-card-utc">Local time · {formatUtcTime(event.startsAt)}</p>
+          </div>
+          <button
+            className="event-card-book"
+            disabled={disabled}
+            onClick={() => onBook?.(event)}
+            type="button"
+          >
+            {started ? 'Event started' : 'Book'} <span aria-hidden="true">↗</span>
+          </button>
         </div>
-        <div>
-          <dt className="sr-only">Date and time</dt>
-          <dd>
-            <time dateTime={event.startsAt}>{formatLocalDateTime(event.startsAt)}</time>
-            <span className="mt-0.5 block text-xs text-slate-500">Your local time · {formatUtcTime(event.startsAt)}</span>
-          </dd>
-        </div>
-      </dl>
-      <div className="mt-auto flex items-center justify-between gap-3 pt-6">
-        <p className="text-lg font-black text-slate-950">{formatMinorToInr(event.unitPriceMinor)}</p>
-        <button
-          className="rounded-full bg-fuchsia-700 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-fuchsia-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fuchsia-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
-          disabled={disabled}
-          onClick={() => onBook?.(event)}
-          type="button"
-        >
-          {started ? 'Event started' : 'Book'}
-        </button>
       </div>
     </article>
   );
