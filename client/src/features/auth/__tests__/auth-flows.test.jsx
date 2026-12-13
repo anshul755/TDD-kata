@@ -234,6 +234,22 @@ describe('authentication flows', () => {
     expect(screen.getByLabelText('Current route')).toHaveTextContent('/change-password');
   });
 
+  it('establishes a fresh session after changing the password', async () => {
+    const user = userEvent.setup();
+    restoreSession.mockResolvedValueOnce({
+      user: { ...customer, mustChangePassword: true },
+      accessToken: 'old',
+    });
+    loginRequest.mockResolvedValueOnce({ user: customer, accessToken: 'new' });
+    renderApp('/events');
+    await user.type(await screen.findByLabelText(/current password/i), 'Pass1234');
+    await user.type(screen.getByLabelText(/new password/i), 'NewPass1234');
+    await user.click(screen.getByRole('button', { name: /save new password/i }));
+    await waitFor(() =>
+      expect(loginRequest).toHaveBeenCalledWith({ email: customer.email, password: 'NewPass1234' }),
+    );
+  });
+
   it('never writes an access token to browser storage', async () => {
     const user = userEvent.setup();
     const storageWrite = vi.spyOn(Storage.prototype, 'setItem');

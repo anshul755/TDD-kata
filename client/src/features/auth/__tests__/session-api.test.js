@@ -3,6 +3,14 @@ import { loginRequest, restoreSession, logoutRequest } from '../auth-api.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('keeps cookies same-site on the alternate local loopback address', async () => {
+  const fetch = vi.fn().mockResolvedValue({ status: 204 });
+  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('location', new URL('http://127.0.0.1:5173'));
+  await restoreSession();
+  expect(fetch.mock.calls[0][0].hostname).toBe('127.0.0.1');
+});
+
 it('uses credentialed JSON browser commands for login, refresh and logout', async () => {
   const fetch = vi.fn().mockResolvedValue({ status: 204 });
   vi.stubGlobal('fetch', fetch);
