@@ -11,7 +11,7 @@ const configSchema = z.object({
   EVENT_CATALOG_SERVICE_URL: z.string().url().default('http://localhost:4102'),
   INVENTORY_SERVICE_URL: z.string().url().default('http://localhost:4103'),
   BOOKING_SERVICE_URL: z.string().url().default('http://localhost:4104'),
-  CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  CORS_ORIGINS: z.string().default('http://localhost:5173,http://127.0.0.1:5173'),
   REDIS_URL: z.string().url().optional(),
   RATE_LIMIT_GLOBAL_MAX: z.coerce.number().int().positive().default(300),
   RATE_LIMIT_GLOBAL_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
