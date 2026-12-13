@@ -50,6 +50,20 @@ Install Node.js 20 or newer, npm, Docker Engine with Compose, and (optionally) P
 
 To run processes outside Compose, start Postgres, Redis and Kafka first, then run each service from its directory (`npm start`; workers use `npm run worker` where the script exists), run the gateway with `npm start --prefix server`, and run the client with `npm run dev --prefix client`. Set the corresponding service URLs and ports in the environment.
 
+## Optional local demo events
+
+The sample catalog contains 20 Indian events in 12 categories from December 2026 through March 2027. Prices and seats are simulated. A booking in the demo does not grant admission. Eight listings use [published schedules](docs/handoffs/phase-2-backend-demo-schedule.md#schedule-sources).
+
+After local setup, run the command from the repository root on the host. Use the local development database only. The command requires `NODE_ENV=development` and loopback URLs for Catalog PostgreSQL, Inventory and optional Redis. In PowerShell, run these settings in a child process so they apply only to the seed.
+
+```powershell
+cmd.exe /d /c "set NODE_ENV=development&& set DEMO_SEED_CONFIRM=LOAD_DEMO_DATA&& npm run seed:demo --prefix services/event-catalog"
+```
+
+On macOS or Linux, run `NODE_ENV=development DEMO_SEED_CONFIRM=LOAD_DEMO_DATA npm run seed:demo --prefix services/event-catalog`.
+
+Sign in and open [Events](http://localhost:5173/events). Try filtering by **Concerts** and entering **Jaipur** in the venue filter. Rerunning the command skips existing event codes and events that have started. It leaves bookings and remaining seats unchanged.
+
 ## Tests and checks
 
 | Check | Command |
