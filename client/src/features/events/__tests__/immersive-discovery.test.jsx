@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -61,6 +61,42 @@ beforeEach(() => {
 });
 
 describe('immersive event discovery', () => {
+  it('shows category artwork and lets keyboard users preview a card before booking', async () => {
+    const user = userEvent.setup();
+    renderDiscovery();
+    const feature = await screen.findByRole('region', { name: 'Featured upcoming event' });
+    expect(feature.querySelector('img')).toHaveAttribute('src', '/events-art/comedy.jpg');
+    const card = screen.getByRole('article', { name: 'Indie by the sea event' });
+    const preview = within(card).getByRole('button', { name: 'View details for Indie by the sea' });
+    expect(preview.querySelector('img')).toHaveAttribute('src', '/events-art/music.jpg');
+    preview.focus();
+    await user.keyboard('{Enter}');
+    const dialog = screen.getByRole('dialog', { name: 'Indie by the sea' });
+    expect(dialog).toHaveTextContent('Harbour Arena');
+    expect(dialog).toHaveTextContent('42 seats');
+    expect(dialog.querySelector('img')).toHaveAttribute('src', '/events-art/music.jpg');
+    await user.keyboard('{Escape}');
+    expect(preview).toHaveFocus();
+    await user.click(preview);
+    await user.click(screen.getByRole('button', { name: 'Choose tickets' }));
+    expect(screen.getByRole('spinbutton', { name: 'Tickets' })).toHaveValue(1);
+  });
+
+  it('allows a sold-out event to be previewed without offering tickets', async () => {
+    listEvents.mockResolvedValueOnce({
+      items: [events[0], { ...events[1], availableSeats: 0 }],
+      page: 1,
+      pageSize: 20,
+      total: 2,
+    });
+    renderDiscovery();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'View details for Indie by the sea' }),
+    );
+    expect(screen.getByRole('dialog')).toHaveTextContent('Sold out');
+    expect(screen.queryByRole('button', { name: 'Choose tickets' })).not.toBeInTheDocument();
+  });
+
   it('offers quick category filters for concerts, comedy and cinema', async () => {
     const user = userEvent.setup();
     renderDiscovery();
