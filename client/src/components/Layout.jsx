@@ -127,7 +127,12 @@ export function Layout({ children }) {
             <span>{item.label}</span>
           </NavLink>
         ))}
-        {!isAuthenticated && (
+        {isAuthenticated ? (
+          <button type="button" className="mobile-nav-item" onClick={logout}>
+            <span aria-hidden="true">↪</span>
+            <span>Sign out</span>
+          </button>
+        ) : (
           <NavLink
             className={({ isActive }) => `mobile-nav-item ${isActive ? 'is-active' : ''}`}
             to="/login"

@@ -19,6 +19,7 @@ export function AuthProvider({ children }) {
   const [recovery, setRecovery] = useState('pending');
   const [logoutFailed, setLogoutFailed] = useState(false);
   const pending = useRef(null);
+  const channel = useRef(null);
   const cache = useContext(QueryClientContext);
   const sessionRef = useRef(session);
   const navigate = useNavigate();
@@ -59,6 +60,25 @@ export function AuthProvider({ children }) {
     return () => pending.current?.abort();
   }, [recover]);
 
+  const clearSession = useCallback(() => {
+    updateSession({ user: null, accessToken: null });
+    setSessionExpired(false);
+    navigate('/login', { replace: true });
+  }, [navigate, updateSession]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const tabs = new BroadcastChannel('etb-session');
+    channel.current = tabs;
+    tabs.onmessage = ({ data }) => {
+      if (data === 'logout') clearSession();
+    };
+    return () => {
+      channel.current = null;
+      tabs.close();
+    };
+  }, [clearSession]);
+
   useEffect(() => {
     setTokenGetter(() => sessionRef.current.accessToken);
     setUnauthorizedHandler(() => {
@@ -76,6 +96,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(
     async (credentials) => {
       pending.current?.abort();
+      setRecovery('done');
       const result = await loginRequest(credentials);
       updateSession({ user: result.user, accessToken: result.accessToken });
       setSessionExpired(false);
@@ -99,22 +120,25 @@ export function AuthProvider({ children }) {
       setLogoutFailed(true);
       return;
     }
-    updateSession({ user: null, accessToken: null });
-    setSessionExpired(false);
-    navigate('/login', { replace: true });
-  }, [navigate, updateSession]);
+    channel.current?.postMessage('logout');
+    clearSession();
+  }, [clearSession]);
 
   const changePassword = useCallback(
     async (details) => {
+      const user = sessionRef.current.user;
       await changePasswordRequest(details);
-      if (sessionRef.current.user) {
-        updateSession({
-          ...sessionRef.current,
-          user: { ...sessionRef.current.user, mustChangePassword: false },
-        });
+      if (user && sessionRef.current.user === user) {
+        // The password change revoked all existing sessions.
+        channel.current?.postMessage('logout');
+        try {
+          await login({ email: user.email, password: details.newPassword });
+        } catch {
+          clearSession();
+        }
       }
     },
-    [updateSession],
+    [clearSession, login],
   );
 
   return (

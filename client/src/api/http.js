@@ -32,12 +32,19 @@ export async function request(path, options = {}) {
   const token = tokenGetter();
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const response = await fetch(new URL(path, API_URL), {
+  const url = new URL(path, API_URL);
+  // Loopback aliases are separate cookie sites. Match the local SPA host.
+  const loopback = ['localhost', '127.0.0.1'];
+  if (loopback.includes(url.hostname) && loopback.includes(location.hostname)) {
+    url.hostname = location.hostname;
+  }
+  const response = await fetch(url, {
     ...options,
     headers,
-    body: options.body === undefined || typeof options.body === 'string'
-      ? options.body
-      : JSON.stringify(options.body),
+    body:
+      options.body === undefined || typeof options.body === 'string'
+        ? options.body
+        : JSON.stringify(options.body),
   });
 
   if (response.status === 204) return undefined;
