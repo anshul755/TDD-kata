@@ -1,4 +1,4 @@
-const { DEMO_EVENTS, seedDemoEvents } = require('../../../../scripts/demo-events');
+const { DEMO_EVENTS, assertSafeDemoSeed, seedDemoEvents } = require('../../../../scripts/demo-events');
 
 describe('demo event catalog data', () => {
   it('covers popular event categories with future, explicitly sample-only inventory', () => {
@@ -54,5 +54,36 @@ describe('demo event catalog data', () => {
     await expect(seedDemoEvents({ createEvent, events: [DEMO_EVENTS[0]] })).rejects.toThrow(
       'Inventory unavailable',
     );
+  });
+
+  it('only permits an explicitly confirmed seed against local development databases', () => {
+    expect(() =>
+      assertSafeDemoSeed({
+        nodeEnv: 'production',
+        confirmation: 'LOAD_DEMO_DATA',
+        databaseUrl: 'postgres://user:pass@postgres:5432/catalog',
+      }),
+    ).toThrow(/development environment/i);
+    expect(() =>
+      assertSafeDemoSeed({
+        nodeEnv: 'development',
+        confirmation: '',
+        databaseUrl: 'postgres://user:pass@localhost:5432/catalog',
+      }),
+    ).toThrow(/confirmation/i);
+    expect(() =>
+      assertSafeDemoSeed({
+        nodeEnv: 'development',
+        confirmation: 'LOAD_DEMO_DATA',
+        databaseUrl: 'postgres://user:pass@database.example.com:5432/catalog',
+      }),
+    ).toThrow(/local database/i);
+    expect(() =>
+      assertSafeDemoSeed({
+        nodeEnv: 'development',
+        confirmation: 'LOAD_DEMO_DATA',
+        databaseUrl: 'postgres://user:pass@localhost:5432/catalog',
+      }),
+    ).not.toThrow();
   });
 });
